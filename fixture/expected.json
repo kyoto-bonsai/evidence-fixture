@@ -1,0 +1,59 @@
+{
+  "clean_merge_cells": [
+    [
+      "00002",
+      "note"
+    ],
+    [
+      "00009",
+      "note"
+    ]
+  ],
+  "conflict": {
+    "base": "30 days",
+    "claim_id": "00005",
+    "column": "value",
+    "ours": "45 days",
+    "table": "claims",
+    "theirs": "60 days"
+  },
+  "diff_v1_to_v2": {
+    "claim_evidence": {
+      "added": [
+        "00013|E-0006",
+        "00013|E-0011"
+      ],
+      "changed": [],
+      "removed": [
+        "00006|E-0004"
+      ]
+    },
+    "claims": {
+      "added": [
+        "00013",
+        "00014"
+      ],
+      "changed": [
+        "00003",
+        "00007"
+      ],
+      "removed": []
+    },
+    "evidence": {
+      "added": [
+        "E-0011"
+      ],
+      "changed": [],
+      "removed": []
+    }
+  },
+  "schema_version": "1.0",
+  "sha256": {
+    "v1/claim_evidence.csv": "d840c6a247fe863f75163c63ccbd0d749ec6c841ef80c6783cb6e4b694b2003e",
+    "v1/claims.csv": "e14b312b1b4cc6fca38870b9b16d9076120e67d20e7571cf02bec1324e653fd0",
+    "v1/evidence.csv": "aeb652f49b6ad925f83fdd1fe20b51956f24d2c3f15ef5f6acff9ddb72295ab8",
+    "v2/claim_evidence.csv": "fa94f4ddf25ca4d55e941f62700d894aef5419b2bdc46548419cba900d0569b1",
+    "v2/claims.csv": "5ce3de9a53b22055ec1dc7aec6b2dc4a8443be0666386e6f8e9f99efc239ea09",
+    "v2/evidence.csv": "be17c6e07adffaa48c8f291674bd359a6d9a6feea26faf476b50105c030a0a40"
+  }
+}

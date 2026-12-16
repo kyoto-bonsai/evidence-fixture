@@ -1,0 +1,15 @@
+claim_id,jurisdiction,question,value,value_state,effective_date,verified_date,status,supersedes,note
+00001,Northmarch,Filing window,30 days,known,2024-01-01,2026-03-04,current,,
+00002,Northmarch,Annual report due,,unknown,,2026-03-04,current,,The register does not say.
+00003,Northmarch,Franchise levy,,not_applicable,,2026-04-02,current,,No such levy exists there.
+00004,Port Aven,Filing window,45 days,known,2025-07-01,2026-02-11,current,,
+00005,Port Aven,Notice period,30 days,known,2023-10-12,2026-02-11,current,,
+00006,Port Aven,Registered office rule,"A street address, not a box",known,2019-05-05,2026-02-11,current,,Value has a comma.
+00007,Calder Reach,Filing window,60 days,known,2022-01-01,2026-01-20,superseded,,
+00008,Calder Reach,Form number,007,known,2020-01-01,2026-01-20,current,,A number that is text.
+00009,Calder Reach,Fee code,1.10,known,2020-01-01,2026-01-20,current,,Trailing zero matters.
+00010,Calder Reach,Record number,9007199254740993,known,2020-01-01,2026-01-20,current,,Larger than a double holds exactly.
+00011,Isle of Wren,Abbreviation used,NA,known,2018-03-01,2026-01-20,current,,The value is the two letters N and A.
+00012,Isle of Wren,Default term,null,known,2018-03-01,2026-01-20,current,,The value is the word null.
+00013,Calder Reach,Filing window,90 days,known,2026-01-01,2026-04-02,current,00007,Corrects 00007.
+00014,Isle of Wren,Filing window,,unknown,,2026-04-02,current,,

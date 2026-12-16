@@ -1,0 +1,119 @@
+"""Run with: python3 -m unittest discover -s tests"""
+import csv, hashlib, json, os, shutil, subprocess, sys, tempfile, unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+import check  # noqa: E402
+
+FIX = os.path.join(ROOT, "fixture")
+FILES = ["claims.csv", "evidence.csv", "claim_evidence.csv"]
+
+def copy_snapshots(dst):
+    for snap in ("v1", "v2"):
+        shutil.copytree(os.path.join(FIX, "snapshots", snap), os.path.join(dst, snap))
+
+def rewrite(path, fn):
+    with open(path, newline="", encoding="utf-8") as f:
+        rows = list(csv.reader(f))
+    rows = [rows[0]] + [fn(dict(zip(rows[0], r))) for r in rows[1:]]
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(rows[0])
+        w.writerows([[r[h] for h in rows[0]] for r in rows[1:]])
+
+class Fixture(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        copy_snapshots(self.tmp)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def test_build_is_deterministic_and_matches_checksums(self):
+        before = {s + "/" + f: open(os.path.join(FIX, "snapshots", s, f), "rb").read() for s in ("v1", "v2") for f in FILES}
+        subprocess.check_call([sys.executable, os.path.join(FIX, "build.py")])
+        exp = json.load(open(os.path.join(FIX, "expected.json"), encoding="utf-8"))
+        for k, b in before.items():
+            self.assertEqual(open(os.path.join(FIX, "snapshots", k), "rb").read(), b)
+            self.assertEqual(hashlib.sha256(b).hexdigest(), exp["sha256"][k])
+
+    def test_untouched_copy_passes_and_leaves_two_not_evaluated(self):
+        r = check.run(self.tmp)
+        self.assertEqual([k for k, v in r.items() if v["status"] == "fail"], [])
+        self.assertEqual(sorted(k for k, v in r.items() if v["status"] == "not_evaluated"),
+                         ["C07_snapshot_difference_as_expected", "C08_conflicting_edit_reported"])
+        self.assertEqual(r["C11_whole_content_round_trip"]["detail"], "bytes identical")
+
+    def test_expected_difference_and_conflict(self):
+        exp = json.load(open(os.path.join(FIX, "expected.json"), encoding="utf-8"))
+        d = exp["diff_v1_to_v2"]
+        self.assertEqual(d["claims"], {"added": ["00013", "00014"], "removed": [], "changed": ["00003", "00007"]})
+        self.assertEqual(d["claim_evidence"]["removed"], ["00006|E-0004"])
+        dp = os.path.join(self.tmp, "diff.json"); json.dump(d, open(dp, "w"))
+        cp = os.path.join(self.tmp, "conf.json")
+        json.dump([{"table": "claims", "claim_id": "00005", "column": "value"}], open(cp, "w"))
+        r = check.run(self.tmp, dp, cp)
+        self.assertTrue(all(v["status"] == "pass" for v in r.values()), r)
+        json.dump([], open(cp, "w"))
+        self.assertEqual(check.run(self.tmp, dp, cp)["C08_conflicting_edit_reported"]["status"], "fail")
+
+    def damage(self, snap, table, fn):
+        rewrite(os.path.join(self.tmp, snap, table + ".csv"), fn)
+        return check.run(self.tmp)
+
+    def test_ids_read_as_numbers_fail_c01(self):
+        def f(r):
+            r["claim_id"] = str(int(r["claim_id"])); return r
+        self.assertEqual(self.damage("v1", "claims", f)["C01_text_ids_keep_leading_zeros"]["reason"], "id_changed")
+
+    def test_state_column_flattened_fails_c02(self):
+        def f(r):
+            if r["value_state"] == "not_applicable": r["value_state"] = "unknown"
+            return r
+        self.assertEqual(self.damage("v1", "claims", f)["C02_known_unknown_not_applicable_distinct"]["status"], "fail")
+
+    def test_reformatted_date_fails_c03(self):
+        def f(r):
+            if r["effective_date"]:
+                y, m, d = r["effective_date"].split("-"); r["effective_date"] = "%s/%s/%s" % (m, d, y)
+            return r
+        self.assertEqual(self.damage("v2", "claims", f)["C03_effective_and_verified_dates_separate"]["status"], "fail")
+
+    def test_flattened_line_break_and_trimmed_space_fail_c05(self):
+        def f(r):
+            r["quoted_text"] = r["quoted_text"].replace("\n", " ").strip(); return r
+        self.assertEqual(self.damage("v1", "evidence", f)["C05_quoted_text_commas_breaks_quotes_tabs_spaces"]["status"], "fail")
+
+    def test_dropped_superseded_row_fails_c06(self):
+        p = os.path.join(self.tmp, "v2", "claims.csv")
+        lines = [l for l in open(p, encoding="utf-8").read().split("\n") if not l.startswith("00007,")]
+        open(p, "w", encoding="utf-8").write("\n".join(lines))
+        r = check.run(self.tmp)
+        self.assertEqual(r["C06_correction_keeps_superseded_record"]["reason"], "history_lost")
+        self.assertEqual(r["C11_whole_content_round_trip"]["reason"], "content_differs")
+
+    def test_literal_words_and_text_numbers_fail_c09_c10(self):
+        def f(r):
+            if r["value"] in ("NA", "null"): r["value"] = ""
+            if r["value"] == "1.10": r["value"] = "1.1"
+            if r["value"] == "9007199254740993": r["value"] = "9007199254740992"
+            return r
+        r = self.damage("v1", "claims", f)
+        self.assertEqual(r["C09_words_that_look_like_missing_values"]["reason"], "literal_became_missing")
+        self.assertEqual(r["C10_numbers_that_are_text"]["reason"], "number_reformatted")
+
+    def test_missing_file_is_not_evaluated_never_pass(self):
+        os.remove(os.path.join(self.tmp, "v1", "evidence.csv"))
+        r = check.run(self.tmp)
+        self.assertEqual(r["C05_quoted_text_commas_breaks_quotes_tabs_spaces"]["status"], "not_evaluated")
+        self.assertEqual(r["C11_whole_content_round_trip"]["status"], "not_evaluated")
+
+    def test_command_line_exit_status(self):
+        out = os.path.join(self.tmp, "report.json")
+        self.assertEqual(check.main(["--candidate", self.tmp, "--tool", "copy", "--tool-version", "0", "-o", out]), 0)
+        rep = json.load(open(out, encoding="utf-8"))
+        self.assertEqual(rep["counts"], {"pass": 9, "fail": 0, "not_evaluated": 2})
+        self.assertEqual(rep["report_schema"], "1.0")
+
+if __name__ == "__main__":
+    unittest.main()

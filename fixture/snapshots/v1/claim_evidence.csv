@@ -1,0 +1,14 @@
+claim_id,evidence_id,role
+00001,E-0001,supports
+00001,E-0002,context
+00004,E-0003,supports
+00005,E-0004,supports
+00006,E-0005,supports
+00006,E-0003,context
+00006,E-0004,context
+00007,E-0006,supports
+00008,E-0007,supports
+00009,E-0007,supports
+00010,E-0008,supports
+00011,E-0009,supports
+00012,E-0010,supports
