@@ -77,11 +77,18 @@ def conflicts(repo, mode, base_commit):
     finally:
         shutil.rmtree(tmp)
 
+def write(path, text):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description="Put the fixture through Dolt and write what came back.")
     ap.add_argument("--mode", choices=["declared", "inferred"], required=True)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
+    if not shutil.which("dolt"):
+        sys.stderr.write("dolt_run.py: Dolt is not installed (no dolt on PATH); see https://www.dolthub.com/docs/introduction/installation/\n")
+        return 2
     out = os.path.abspath(a.out); os.makedirs(out, exist_ok=True)
     repo = tempfile.mkdtemp(prefix="fixture-dolt-")
     try:
@@ -95,12 +102,12 @@ def main():
         load(repo, a.mode, os.path.join(FIX, "snapshots", "v2"), False)
         dolt(repo, "add", "."); dolt(repo, "commit", "-m", "v2")
         export(repo, os.path.join(out, "v2"))
-        json.dump(diff(repo), open(os.path.join(out, "diff.json"), "w"), indent=2, sort_keys=True)
+        write(os.path.join(out, "diff.json"), json.dumps(diff(repo), indent=2, sort_keys=True))
         found, clean = conflicts(repo, a.mode, base)
-        json.dump(found, open(os.path.join(out, "conflicts.json"), "w"), indent=2, sort_keys=True)
-        json.dump(clean, open(os.path.join(out, "clean-merge-notes.json"), "w"), indent=2, sort_keys=True)
-        open(os.path.join(out, "dolt-version.txt"), "w").write(dolt(repo, "version").splitlines()[0] + "\n")
-        open(os.path.join(out, "schema.sql"), "w").write(dolt(repo, "schema", "show"))
+        write(os.path.join(out, "conflicts.json"), json.dumps(found, indent=2, sort_keys=True))
+        write(os.path.join(out, "clean-merge-notes.json"), json.dumps(clean, indent=2, sort_keys=True))
+        write(os.path.join(out, "dolt-version.txt"), dolt(repo, "version").splitlines()[0] + "\n")
+        write(os.path.join(out, "schema.sql"), dolt(repo, "schema", "show"))
     finally:
         shutil.rmtree(repo, ignore_errors=True)
 

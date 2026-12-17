@@ -38,21 +38,68 @@ Also `fixture/edits/`, two edits of the first snapshot that change the same cell
 
 Needs Python 3.9 or later and nothing else.
 
+Clone this repository and run these from its folder:
+
 ```
 python3 fixture/build.py                      # writes the snapshots again; the bytes do not change
-python3 -m unittest discover -s tests         # 11 tests
-python3 check.py --candidate DIR --tool NAME --tool-version V
+python3 -m unittest discover -s tests         # 12 tests
+python3 check.py --candidate DIR --tool NAME --tool-version V [-o report.json] [--strict]
 ```
 
-`DIR` holds `v1/` and `v2/`, each with the three CSV files as your tool exported them. For C07 and C08, pass `--diff diff.json` and `--conflicts conflicts.json` in the shape `expected.json` uses.
+`DIR` holds `v1/` and `v2/`, each with the three CSV files as your tool exported them. The report goes to standard output, or to the file `-o` names.
+
+C07 and C08 need two more files from your tool. Without them those two cases end as `not_evaluated`.
+
+- `--diff diff.json`: what changed between the two snapshots, in the shape of `diff_v1_to_v2` in `fixture/expected.json`. For each table, the keys of the rows `added`, `removed` and `changed`; a two-column key is written `00006|E-0004`.
+- `--conflicts conflicts.json`: the cells your tool reported in conflict after merging the two files in `fixture/edits/`, as a list: `[{"table": "claims", "claim_id": "00005", "column": "value"}]`.
 
 ## The report
 
-One JSON object, `report_schema` 1.0. Every case ends as `pass`, `fail` or `not_evaluated`, with a reason code. `not_evaluated` is never counted as a pass: a case your run did not exercise is reported as not exercised. The command exits with status 1 if any case fails.
+One JSON object, `report_schema` 1.0. Every case ends as `pass`, `fail` or `not_evaluated`, with a reason code and a line of detail. `not_evaluated` is never counted as a pass: a case your run did not exercise is reported as not exercised.
+
+| Reason | Status | Case | Meaning |
+|---|---|---|---|
+| `ok` | pass | any | Came back as it went in |
+| `id_changed` | fail | C01 | An id lost its leading zeros or changed otherwise |
+| `state_lost` | fail | C02 | Known, unknown and not applicable no longer differ |
+| `date_changed` | fail | C03 | A date changed |
+| `link_lost` | fail | C04 | An evidence row of a claim went missing |
+| `text_changed` | fail | C05 | Quoted text changed |
+| `history_lost` | fail | C06 | A correction lost the record it replaced |
+| `diff_differs` | fail | C07 | The difference is not the expected one |
+| `conflict_not_as_expected` | fail | C08 | The conflict was missed, or reported at the wrong cell |
+| `literal_became_missing` | fail | C09 | `NA` or `null` became a missing value |
+| `number_reformatted` | fail | C10 | A number written as text was reformatted |
+| `header_differs`, `content_differs` | fail | C11 | The columns, or some cells, differ |
+| `file_missing` | not_evaluated | any | An exported file is not in `DIR` |
+| `no_diff_supplied`, `no_conflict_report_supplied` | not_evaluated | C07, C08 | `--diff` or `--conflicts` was not given |
+
+Exit status:
+
+| Status | Meaning |
+|---|---|
+| 0 | No case failed. Read `counts.not_evaluated` in the report: 0 does not mean every case was exercised. With `--strict`, 0 means every case was exercised and passed. |
+| 1 | A case failed (or, with `--strict`, one was not exercised) |
+| 2 | The check could not run: `DIR` is not there or holds neither snapshot, or a `--diff` or `--conflicts` file is missing or not JSON. One sentence on standard error says which. |
 
 ## An adapter that exists: Dolt
 
-`python3 adapters/dolt_run.py --mode declared|inferred --out DIR` loads both snapshots into a new temporary Dolt repository, commits each, exports them, reads the difference, and merges the two edits. `declared` creates the tables with text columns first. `inferred` lets Dolt choose the column types from the CSV.
+Dolt must be installed and on your PATH ([installation](https://www.dolthub.com/docs/introduction/installation/)). The adapter installs nothing; without Dolt it stops with one sentence and status 2.
+
+`python3 adapters/dolt_run.py --mode declared|inferred --out DIR` loads both snapshots into a new temporary Dolt repository, commits each, exports them, reads the difference, and merges the two edits. `declared` creates the tables with text columns first. `inferred` lets Dolt choose the column types from the CSV. The temporary repository is deleted afterwards. In `DIR` it writes:
+
+- `v1/` and `v2/`: the three tables as Dolt exported them;
+- `diff.json` and `conflicts.json`: for `--diff` and `--conflicts`;
+- `clean-merge-notes.json`: the `note` cells of claims `00002` and `00009` after the merge. Each edit changed one of them and only one, so both edits should survive; `clean_merge_cells` in `expected.json` lists them. The checker does not read this file; compare it by eye;
+- `dolt-version.txt` and `schema.sql`: the version that ran and the tables it made.
+
+One run, from adapter to report:
+
+```
+python3 adapters/dolt_run.py --mode declared --out out-declared
+python3 check.py --candidate out-declared --diff out-declared/diff.json --conflicts out-declared/conflicts.json \
+    --tool dolt --tool-version "$(cut -d' ' -f3 out-declared/dolt-version.txt)" -o report-declared.json --strict
+```
 
 Results from one run are in `results/`. A result describes one version of one tool on one day, and nothing more.
 
@@ -61,6 +108,7 @@ Results from one run are in `results/`. A result describes one version of one to
 - It is a fixture, not a benchmark. It has 14 claims. Passing it shows that these cases survived, not that a tool is correct.
 - CSV has no way to say "missing" apart from an empty cell. The fixture puts the difference in a column of its own (`value_state`) for that reason.
 - The checker compares cell contents. It records, but does not fail, a file whose bytes differ only in quoting, row order or line ends.
+- Rows are matched by their id. An id that changed (C01) also fails every other case that reads that row.
 
 ## Licence
 

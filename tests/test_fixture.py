@@ -1,5 +1,6 @@
 """Run with: python3 -m unittest discover -s tests"""
-import csv, hashlib, json, os, shutil, subprocess, sys, tempfile, unittest
+import csv, hashlib, io, json, os, shutil, subprocess, sys, tempfile, unittest
+from contextlib import redirect_stderr
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -11,6 +12,18 @@ FILES = ["claims.csv", "evidence.csv", "claim_evidence.csv"]
 def copy_snapshots(dst):
     for snap in ("v1", "v2"):
         shutil.copytree(os.path.join(FIX, "snapshots", snap), os.path.join(dst, snap))
+
+def read_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+def read_json(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+def write_json(path, value):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(value, f)
 
 def rewrite(path, fn):
     with open(path, newline="", encoding="utf-8") as f:
@@ -30,11 +43,11 @@ class Fixture(unittest.TestCase):
         shutil.rmtree(self.tmp)
 
     def test_build_is_deterministic_and_matches_checksums(self):
-        before = {s + "/" + f: open(os.path.join(FIX, "snapshots", s, f), "rb").read() for s in ("v1", "v2") for f in FILES}
+        before = {s + "/" + f: read_bytes(os.path.join(FIX, "snapshots", s, f)) for s in ("v1", "v2") for f in FILES}
         subprocess.check_call([sys.executable, os.path.join(FIX, "build.py")])
-        exp = json.load(open(os.path.join(FIX, "expected.json"), encoding="utf-8"))
+        exp = read_json(os.path.join(FIX, "expected.json"))
         for k, b in before.items():
-            self.assertEqual(open(os.path.join(FIX, "snapshots", k), "rb").read(), b)
+            self.assertEqual(read_bytes(os.path.join(FIX, "snapshots", k)), b)
             self.assertEqual(hashlib.sha256(b).hexdigest(), exp["sha256"][k])
 
     def test_untouched_copy_passes_and_leaves_two_not_evaluated(self):
@@ -45,16 +58,16 @@ class Fixture(unittest.TestCase):
         self.assertEqual(r["C11_whole_content_round_trip"]["detail"], "bytes identical")
 
     def test_expected_difference_and_conflict(self):
-        exp = json.load(open(os.path.join(FIX, "expected.json"), encoding="utf-8"))
+        exp = read_json(os.path.join(FIX, "expected.json"))
         d = exp["diff_v1_to_v2"]
         self.assertEqual(d["claims"], {"added": ["00013", "00014"], "removed": [], "changed": ["00003", "00007"]})
         self.assertEqual(d["claim_evidence"]["removed"], ["00006|E-0004"])
-        dp = os.path.join(self.tmp, "diff.json"); json.dump(d, open(dp, "w"))
+        dp = os.path.join(self.tmp, "diff.json"); write_json(dp, d)
         cp = os.path.join(self.tmp, "conf.json")
-        json.dump([{"table": "claims", "claim_id": "00005", "column": "value"}], open(cp, "w"))
+        write_json(cp, [{"table": "claims", "claim_id": "00005", "column": "value"}])
         r = check.run(self.tmp, dp, cp)
         self.assertTrue(all(v["status"] == "pass" for v in r.values()), r)
-        json.dump([], open(cp, "w"))
+        write_json(cp, [])
         self.assertEqual(check.run(self.tmp, dp, cp)["C08_conflicting_edit_reported"]["status"], "fail")
 
     def damage(self, snap, table, fn):
@@ -86,8 +99,10 @@ class Fixture(unittest.TestCase):
 
     def test_dropped_superseded_row_fails_c06(self):
         p = os.path.join(self.tmp, "v2", "claims.csv")
-        lines = [l for l in open(p, encoding="utf-8").read().split("\n") if not l.startswith("00007,")]
-        open(p, "w", encoding="utf-8").write("\n".join(lines))
+        with open(p, encoding="utf-8") as f:
+            lines = [l for l in f.read().split("\n") if not l.startswith("00007,")]
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines))
         r = check.run(self.tmp)
         self.assertEqual(r["C06_correction_keeps_superseded_record"]["reason"], "history_lost")
         self.assertEqual(r["C11_whole_content_round_trip"]["reason"], "content_differs")
@@ -111,9 +126,27 @@ class Fixture(unittest.TestCase):
     def test_command_line_exit_status(self):
         out = os.path.join(self.tmp, "report.json")
         self.assertEqual(check.main(["--candidate", self.tmp, "--tool", "copy", "--tool-version", "0", "-o", out]), 0)
-        rep = json.load(open(out, encoding="utf-8"))
+        rep = read_json(out)
         self.assertEqual(rep["counts"], {"pass": 9, "fail": 0, "not_evaluated": 2})
         self.assertEqual(rep["report_schema"], "1.0")
+        args = ["--candidate", self.tmp, "--tool", "copy", "--tool-version", "0", "-o", out]
+        self.assertEqual(check.main(args + ["--strict"]), 1)   # two cases were not exercised
+
+    def test_inputs_that_cannot_be_checked_stop_with_status_2(self):
+        base = ["--tool", "copy", "--tool-version", "0", "-o", os.path.join(self.tmp, "r.json")]
+        err = io.StringIO()
+        with redirect_stderr(err):
+            self.assertEqual(check.main(["--candidate", os.path.join(self.tmp, "nowhere")] + base), 2)
+            self.assertEqual(check.main(["--candidate", os.path.join(self.tmp, "v1")] + base), 2)
+            self.assertEqual(check.main(["--candidate", self.tmp, "--diff", os.path.join(self.tmp, "no.json")] + base), 2)
+            bad = os.path.join(self.tmp, "bad.json")
+            with open(bad, "w") as f:
+                f.write("{not json")
+            self.assertEqual(check.main(["--candidate", self.tmp, "--conflicts", bad] + base), 2)
+        lines = err.getvalue().strip().split("\n")
+        self.assertEqual(len(lines), 4)
+        self.assertTrue(all(l.startswith("check.py: ") for l in lines), lines)
+        self.assertNotIn("Traceback", err.getvalue())
 
 if __name__ == "__main__":
     unittest.main()

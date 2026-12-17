@@ -7,7 +7,8 @@
 DIR holds v1/ and v2/, each with claims.csv, evidence.csv and claim_evidence.csv
 as the tool exported them after loading the fixture's snapshots.
 Every case ends as pass, fail or not_evaluated, with a reason code.
-not_evaluated is never counted as a pass. Exit status is 1 if any case fails.
+not_evaluated is never counted as a pass. Exit status: 0 no case failed (with
+--strict: and every case was exercised), 1 a case failed, 2 the check could not run.
 """
 import argparse, csv, hashlib, json, os, sys
 
@@ -107,12 +108,34 @@ def run(cand, diff=None, conflicts=None):
     r["C11_whole_content_round_trip"] = whole_content(cand)
     return r
 
+def problem(a):
+    """One sentence if the inputs cannot be checked at all, else None."""
+    if not os.path.isdir(a.candidate):
+        return "--candidate %s is not a folder" % a.candidate
+    if not any(os.path.isdir(os.path.join(a.candidate, s)) for s in ("v1", "v2")):
+        return "--candidate %s holds neither v1/ nor v2/" % a.candidate
+    for flag, path in (("--diff", a.diff), ("--conflicts", a.conflicts)):
+        if path is None:
+            continue
+        if not os.path.isfile(path):
+            return "%s %s is not a file" % (flag, path)
+        try:
+            read_json(path)
+        except ValueError as e:
+            return "%s %s is not JSON (%s)" % (flag, path, e)
+    return None
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--candidate", required=True); ap.add_argument("--tool", required=True)
     ap.add_argument("--tool-version", required=True); ap.add_argument("--diff"); ap.add_argument("--conflicts")
     ap.add_argument("-o", "--output")
+    ap.add_argument("--strict", action="store_true", help="exit 1 when a case was not exercised, as when one fails")
     a = ap.parse_args(argv)
+    why = problem(a)
+    if why:
+        sys.stderr.write("check.py: %s\n" % why)
+        return 2
     cases = run(a.candidate, a.diff, a.conflicts)
     counts = {s: sum(1 for c in cases.values() if c["status"] == s) for s in ("pass", "fail", "not_evaluated")}
     report = {"report_schema": REPORT_SCHEMA, "fixture_schema": "1.0", "tool": a.tool,
@@ -123,7 +146,7 @@ def main(argv=None):
             f.write(out)
     else:
         sys.stdout.write(out)
-    return 1 if counts["fail"] else 0
+    return 1 if counts["fail"] or (a.strict and counts["not_evaluated"]) else 0
 
 if __name__ == "__main__":
     sys.exit(main())
