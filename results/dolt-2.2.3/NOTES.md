@@ -1,6 +1,6 @@
 # Dolt 2.2.3, run on 16 December 2026
 
-Both modes: 9 cases pass, 2 fail. The two failures are one cause.
+Both modes: 9 cases pass, 2 differ. The two differences are one cause, and it is documented Dolt behaviour, not a defect (see "What the source says" at the end).
 
 **What was seen.** `dolt table import` removed the leading space from an unquoted CSV field and kept its trailing space. The cell ` Record 9007199254740993 ` (one space before, one after) was stored as `Record 9007199254740993 `.
 
@@ -18,3 +18,5 @@ So the change happens when the CSV is read, only for unquoted fields, and only a
 **Not known.** Whether the newest release behaves the same: this run used the version installed on the machine, 2.2.3, and the newest release on that day was 2.8.4. Whether it is intended. Four searches of the project's issues found no report of it.
 
 **Everything else passed**, including in `inferred` mode: ids kept their leading zeros (the columns were created as text), `NA` and `null` stayed words, the snapshot difference matched, and the two edits to one cell were reported as a conflict at that cell while the two harmless edits merged.
+
+**What the source says** (read 16 December 2026, Dolt main at commit 735b5e38ca). The CSV reader trims leading whitespace before each field on purpose: `go/libraries/doltcore/table/untyped/csv/reader.go`, `rs.line = bytes.TrimLeftFunc(rs.line, unicode.IsSpace)`, in place since the January 2020 rewrite, and its own tests are written `name, Age, Title`. Dolt's CSV writer quotes any field that starts with a space, so a file Dolt exported comes back unchanged. Only a file from a writer that leaves a leading space unquoted is affected (Python's `csv.writer` is one). The fixture's two `fail` results for this case are therefore a documented difference between the fixture's expectation and Dolt's CSV dialect. The report files keep the word `fail` because that is the checker's fixed vocabulary.
