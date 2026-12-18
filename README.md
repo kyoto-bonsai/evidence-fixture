@@ -38,13 +38,13 @@ Rows are found by their key (`claim_id`, `evidence_id`, or both for a link), not
 
 ## Use
 
-Needs Python 3.9 or later and nothing else.
+Needs Python 3.9 or later and nothing else. The tests pass on Python 3.9, 3.12, 3.13 and 3.14 on macOS and on Python 3.12 on Linux; it has not been run on Windows.
 
 Clone this repository and run these from its folder:
 
 ```
 python3 fixture/build.py                      # writes the snapshots again; the bytes do not change
-python3 -m unittest discover -s tests         # 22 tests
+python3 -m unittest discover -s tests         # 27 tests
 python3 check.py --candidate DIR --tool NAME --tool-version V [-o report.json] [--strict]
 ```
 
@@ -62,7 +62,7 @@ One JSON object, `report_schema` 1.0. Every case ends as `pass`, `fail` or `not_
 | Reason | Status | Case | Meaning |
 |---|---|---|---|
 | `ok` | pass | any | Came back as it went in |
-| `id_changed` | fail | C01 | The export has a claim id that the fixture does not: an id was rewritten, or a row was added. The detail lists the ids not in the export and those not in the fixture |
+| `id_changed` | fail | C01 | The export has a claim id that the fixture does not: an id was rewritten into a new one, or a row was added. The detail lists every id not in the export and every id not in the fixture |
 | `state_lost` | fail | C02 | Known, unknown and not applicable no longer differ |
 | `date_changed` | fail | C03 | A date changed |
 | `link_lost` | fail | C04 | An evidence row of a claim went missing, or changed its role |
@@ -76,7 +76,7 @@ One JSON object, `report_schema` 1.0. Every case ends as `pass`, `fail` or `not_
 | `content_differs` | fail | C11 | Some cells differ, or a row is missing or added |
 | `row_missing` | fail | C01, C02, C03, C05, C09, C10 | A row the case reads is not in the export under its key. In C01: claim ids are missing from the export and it has none the fixture lacks. C04 and C06 report a missing row as `link_lost` and `history_lost` |
 | `column_missing` | fail | C02 to C06, C09, C10 | A column the case reads, other than a key, is not in the export (C11 reports this as `header_differs`) |
-| `table_malformed` | fail | every case that reads the table, so never C07 or C08 | A table cannot be read row by row: it is not UTF-8 text, it cannot be parsed as CSV, it is empty, a row has more or fewer cells than the header, a key column is missing, or a key appears twice. The detail names the file, and the row when there is one. A malformed table is reported even when another file the case reads is missing |
+| `table_malformed` | fail | every case that reads the table, so never C07 or C08 | A table cannot be read row by row: it is not UTF-8 text, it cannot be parsed as CSV, it is empty, a row has more or fewer cells than the header, a key column is missing, or a key appears twice. The detail names the file, and the row when a row has the wrong number of cells or repeats a key. Reading stops at the first malformed file, and it is reported even when another file the case reads is missing |
 | `file_missing` | not_evaluated | every case that reads the file, so never C07 or C08 | An exported file is not in `DIR`, and no file the case reads is malformed |
 | `no_diff_supplied`, `no_conflict_report_supplied` | not_evaluated | C07, C08 | `--diff` or `--conflicts` was not given |
 
@@ -107,7 +107,7 @@ python3 check.py --candidate out-declared --diff out-declared/diff.json --confli
     --tool dolt --tool-version "$(cut -d' ' -f3 out-declared/dolt-version.txt)" -o report-declared.json --strict
 ```
 
-The adapter prints one line when it has written its files. On Dolt 2.2.3 and 2.6.2 the report ends with status 1: C05 and C11 fail, both from one evidence passage (`E-0008`, in both snapshots) whose leading space Dolt drops on import, on purpose. `results/dolt-2.2.3/NOTES.md` explains it.
+The adapter prints one line when it has written its files. On Dolt 2.2.3, 2.6.2 and 2.8.4 the report ends with status 1: C05 and C11 fail, both from one evidence passage (`E-0008`, in both snapshots) whose leading space Dolt's CSV reader drops on import, as it is written to do. `results/dolt-2.2.3/NOTES.md` explains it.
 
 Results are in `results/`, one folder per version. A result describes one version of one tool on one day, and nothing more.
 
@@ -117,7 +117,8 @@ Results are in `results/`, one folder per version. A result describes one versio
 - CSV has no way to say "missing" apart from an empty cell. The fixture puts the difference in a column of its own (`value_state`) for that reason.
 - The checker compares cell contents. It records, but does not fail, a file whose bytes differ only in quoting, row order or line ends.
 - A table with a key that appears twice, or a row with more or fewer cells than its header, fails every case that reads it as `table_malformed`: matching rows by key would otherwise keep one copy and drop the rest without a word.
-- Rows are matched by their key. An id that changed fails C01 as `id_changed`, and each other case that reads that row with its reason for a missing row: `row_missing`, or `link_lost` in C04 and `history_lost` in C06.
+- Rows are matched by their key. An id rewritten into one the fixture does not have (`00007` becoming `7`) fails C01 as `id_changed`, C11 as `content_differs`, and each other case that reads that row with its reason for a missing row: `row_missing`, or `link_lost` in C04 and `history_lost` in C06.
+- C01 compares sets of ids. A link moved from one claim to another claim that already has links leaves both sets as they were, so C01 passes; C11 reports it as `content_differs`, and C04 as `link_lost` when the link is one it reads.
 
 ## Licence
 

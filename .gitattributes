@@ -1,0 +1,2 @@
+# The fixture's bytes are its content: git must never change a line ending on checkout.
+* -text

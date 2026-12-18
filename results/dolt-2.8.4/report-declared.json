@@ -1,0 +1,68 @@
+{
+  "cases": {
+    "C01_text_ids_keep_leading_zeros": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C02_known_unknown_not_applicable_distinct": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C03_effective_and_verified_dates_separate": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C04_claim_with_several_evidence_rows": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C05_quoted_text_commas_breaks_quotes_tabs_spaces": {
+      "detail": "v1 evidence[E-0008].quoted_text: want ' Record 9007199254740993 ', got 'Record 9007199254740993 '; v2 evidence[E-0008].quoted_text: want ' Record 9007199254740993 ', got 'Record 9007199254740993 '",
+      "reason": "text_changed",
+      "status": "fail"
+    },
+    "C06_correction_keeps_superseded_record": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C07_snapshot_difference_as_expected": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C08_conflicting_edit_reported": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C09_words_that_look_like_missing_values": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C10_numbers_that_are_text": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C11_whole_content_round_trip": {
+      "detail": "v1/evidence: 1 rows differ, e.g. E-0008",
+      "reason": "content_differs",
+      "status": "fail"
+    }
+  },
+  "counts": {
+    "fail": 2,
+    "not_evaluated": 0,
+    "pass": 9
+  },
+  "fixture_schema": "1.0",
+  "report_schema": "1.0",
+  "tool": "dolt",
+  "tool_version": "2.8.4"
+}

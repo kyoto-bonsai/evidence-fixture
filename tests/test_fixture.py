@@ -214,6 +214,48 @@ class Fixture(unittest.TestCase):
         self.assertEqual(r["C11_whole_content_round_trip"]["reason"], "table_malformed")
         self.assertIn("v1/claims.csv cannot be read as CSV", r["C11_whole_content_round_trip"]["detail"])
 
+    def test_a_link_moved_to_a_claim_that_has_links_passes_c01_and_fails_c04_and_c11(self):
+        # C01 compares sets of ids, and both sets are as they were; README.md says which cases report it.
+        r = self.edit_lines("v1", "claim_evidence", lambda t: t.replace("\n00006,E-0005,", "\n00001,E-0005,"))
+        self.assertEqual(r["C01_text_ids_keep_leading_zeros"]["status"], "pass")
+        self.assertEqual(self.reasons(r), {"C04": "link_lost", "C11": "content_differs"})
+
+    def test_every_id_is_listed_in_the_detail(self):
+        r = self.edit_lines("v1", "claims", lambda t: "".join(
+            line.lstrip("0") if line[:1] == "0" else line for line in t.splitlines(keepends=True)))
+        detail = r["C01_text_ids_keep_leading_zeros"]["detail"]
+        self.assertEqual(r["C01_text_ids_keep_leading_zeros"]["reason"], "id_changed")
+        for n in range(1, 13):
+            self.assertIn("%05d" % n, detail.split("not in the fixture")[0])
+            self.assertIn("'%d'" % n, detail.split("not in the fixture")[1])
+
+    def test_the_byte_offset_of_text_that_is_not_utf8_is_the_files_own(self):
+        p = os.path.join(self.tmp, "v1", "claims.csv")
+        with open(p, "wb") as f:
+            f.write(b"a" * 9000 + b"\xff" + b"a" * 9000)
+        r = check.run(self.tmp)
+        self.assertIn("v1/claims.csv is not UTF-8 text (at byte offset 9000)", r["C11_whole_content_round_trip"]["detail"])
+
+    def test_reading_stops_at_the_first_malformed_file(self):
+        for snap in ("v1", "v2"):
+            with open(os.path.join(self.tmp, snap, "claims.csv"), "w", encoding="utf-8") as f:
+                f.write("")
+        r = check.run(self.tmp)
+        self.assertEqual(r["C01_text_ids_keep_leading_zeros"]["detail"], "v1/claims.csv is empty: not even a header row")
+        # a failure the CSV parser raises names the file, and no row
+        self.fresh()
+        r = self.edit_lines("v1", "claims", lambda t: t + "x" * 140000 + "\n")
+        self.assertNotIn(" row ", r["C11_whole_content_round_trip"]["detail"])
+
+    def test_the_stored_dolt_reports_say_what_the_readme_says(self):
+        # README.md: "On Dolt 2.2.3, 2.6.2 and 2.8.4 ... C05 and C11 fail", in both modes.
+        for version in ("2.2.3", "2.6.2", "2.8.4"):
+            for mode in ("declared", "inferred"):
+                rep = read_json(os.path.join(ROOT, "results", "dolt-" + version, "report-%s.json" % mode))
+                self.assertEqual((rep["tool"], rep["tool_version"]), ("dolt", version))
+                self.assertEqual(rep["counts"], {"pass": 9, "fail": 2, "not_evaluated": 0})
+                self.assertEqual(self.reasons(rep["cases"]), {"C05": "text_changed", "C11": "content_differs"})
+
     def test_command_line_exit_status(self):
         out = os.path.join(self.tmp, "report.json")
         self.assertEqual(check.main(["--candidate", self.tmp, "--tool", "copy", "--tool-version", "0", "-o", out]), 0)

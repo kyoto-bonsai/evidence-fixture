@@ -10,7 +10,7 @@ Every case ends as pass, fail or not_evaluated, with a reason code.
 not_evaluated is never counted as a pass. Exit status: 0 no case failed (with
 --strict: and every case was exercised), 1 a case failed, 2 the check could not run.
 """
-import argparse, csv, hashlib, json, os, sys
+import argparse, csv, hashlib, io, json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIX = os.path.join(HERE, "fixture")
@@ -24,11 +24,14 @@ class Malformed(Exception):
 
 
 def load(path, label):
+    with open(path, "rb") as f:
+        data = f.read()
     try:
-        with open(path, newline="", encoding="utf-8") as f:
-            rows = [r for r in csv.reader(f) if r]   # a blank line holds nothing to lose
+        text = data.decode("utf-8")   # the whole file at once, so the offset is the file's own
     except UnicodeDecodeError as e:
-        raise Malformed("%s is not UTF-8 text (byte %d)" % (label, e.start))
+        raise Malformed("%s is not UTF-8 text (at byte offset %d)" % (label, e.start))
+    try:
+        rows = [r for r in csv.reader(io.StringIO(text, newline="")) if r]   # a blank line holds nothing to lose
     except csv.Error as e:
         raise Malformed("%s cannot be read as CSV (%s)" % (label, e))
     if not rows:
@@ -84,9 +87,10 @@ def result(status, reason, detail=""):
 
 
 def open_all(cand, files):
-    """Read every (snapshot, table) a case needs. Returns (tables, None), or (None, result) when a
-    file is malformed or missing. Every file is read first, so a malformed table is always
-    reported, even when another file the case needs is missing."""
+    """Read the (snapshot, table) files a case needs, in order. Returns (tables, None), or
+    (None, result): table_malformed at the first malformed file, where reading stops; otherwise
+    file_missing for the first missing one. So a malformed table is reported even when another
+    file the case needs is missing."""
     got, missing = {}, None
     for snap, table in files:
         if (snap, table) in got:
@@ -130,7 +134,9 @@ def column_case(cand, reads, reason_changed, reason_missing="row_missing"):
 
 def id_case(cand, reads):
     """C01: the ids in a key column, as a set, both ways. An id the fixture does not have (a
-    rewritten id, or an added row) is id_changed; ids that are only missing are row_missing."""
+    rewritten id, or an added row) is id_changed; ids that are only missing are row_missing.
+    The detail lists every such id. A set cannot see a link moved from one claim to another
+    that already has links: C11 reports that, and C04 when the link is one it reads."""
     tables, stop = open_all(cand, [(snap, table) for snap, table, _ in reads])
     if stop:
         return stop
@@ -143,9 +149,9 @@ def id_case(cand, reads):
             extra_seen = extra_seen or bool(extra)
             parts = []
             if lost:
-                parts.append("not in the export " + ", ".join(lost[:4]))
+                parts.append("not in the export " + ", ".join(lost))
             if extra:
-                parts.append("not in the fixture " + ", ".join(repr(x) for x in extra[:4]))
+                parts.append("not in the fixture " + ", ".join(repr(x) for x in extra))
             notes.append("%s %s.%s: %s" % (snap, table, column, "; ".join(parts)))
     if notes:
         return result("fail", "id_changed" if extra_seen else "row_missing", "; ".join(notes))
