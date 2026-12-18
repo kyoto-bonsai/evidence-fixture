@@ -118,7 +118,7 @@ Results are in `results/`, one folder per version. A result describes one versio
 - The checker compares cell contents. It records, but does not fail, a file whose bytes differ only in quoting, row order or line ends.
 - A table with a key that appears twice, or a row with more or fewer cells than its header, fails every case that reads it as `table_malformed`: matching rows by key would otherwise keep one copy and drop the rest without a word.
 - Rows are matched by their key. An id rewritten into one the fixture does not have (`00007` becoming `7`) fails C01 as `id_changed`, C11 as `content_differs`, and each other case that reads that row with its reason for a missing row: `row_missing`, or `link_lost` in C04 and `history_lost` in C06.
-- C01 compares sets of ids. A link moved from one claim to another claim that already has links leaves both sets as they were, so C01 passes; C11 reports it as `content_differs`, and C04 as `link_lost` when the link is one it reads.
+- C01 compares sets of ids. A link moved between two claims that each still have a link afterwards leaves both sets as they were, so C01 passes; C11 reports it as `content_differs`, and C04 as `link_lost` when the link is one it reads.
 
 ## Licence
 

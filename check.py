@@ -135,8 +135,8 @@ def column_case(cand, reads, reason_changed, reason_missing="row_missing"):
 def id_case(cand, reads):
     """C01: the ids in a key column, as a set, both ways. An id the fixture does not have (a
     rewritten id, or an added row) is id_changed; ids that are only missing are row_missing.
-    The detail lists every such id. A set cannot see a link moved from one claim to another
-    that already has links: C11 reports that, and C04 when the link is one it reads."""
+    The detail lists every such id. A set cannot see a link moved between two claims that
+    each still have a link afterwards: C11 reports that, and C04 when the link is one it reads."""
     tables, stop = open_all(cand, [(snap, table) for snap, table, _ in reads])
     if stop:
         return stop

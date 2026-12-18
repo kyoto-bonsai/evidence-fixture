@@ -72,6 +72,12 @@ def key_diff(old, new, nkey):
             "removed": sorted(j(k) for k in ko if k not in kn),
             "changed": sorted(j(k) for k in kn if k in ko and kn[k] != ko[k])}
 
+def put(path, data):
+    """Write bytes, so that no platform changes a line ending on the way to disk."""
+    with open(path, "wb") as f:
+        f.write(data)
+
+
 def main():
     c2, e2, l2 = snapshot2()
     snaps = {"v1": (C1, E1, L1), "v2": (c2, e2, l2)}
@@ -80,15 +86,15 @@ def main():
         d = os.path.join(HERE, "snapshots", name); os.makedirs(d, exist_ok=True)
         for fn, header, rows in (("claims.csv", CLAIMS, c), ("evidence.csv", EVIDENCE, e), ("claim_evidence.csv", LINKS, l)):
             b = to_bytes(header, rows)
-            open(os.path.join(d, fn), "wb").write(b)
+            put(os.path.join(d, fn), b)
             sums[name + "/" + fn] = hashlib.sha256(b).hexdigest()
     # Two edits of v1 that touch the same cell differently, plus one harmless edit each.
     ours = [r[:] for r in C1]; theirs = [r[:] for r in C1]
     ours[4][3] = "45 days"; ours[1][9] = "Checked the register again."
     theirs[4][3] = "60 days"; theirs[8][9] = "Trailing zero matters. Confirmed."
     d = os.path.join(HERE, "edits"); os.makedirs(d, exist_ok=True)
-    open(os.path.join(d, "ours.claims.csv"), "wb").write(to_bytes(CLAIMS, ours))
-    open(os.path.join(d, "theirs.claims.csv"), "wb").write(to_bytes(CLAIMS, theirs))
+    put(os.path.join(d, "ours.claims.csv"), to_bytes(CLAIMS, ours))
+    put(os.path.join(d, "theirs.claims.csv"), to_bytes(CLAIMS, theirs))
     expected = {
         "schema_version": "1.0",
         "sha256": sums,
@@ -98,7 +104,7 @@ def main():
                      "base": "30 days", "ours": "45 days", "theirs": "60 days"},
         "clean_merge_cells": [["00002", "note"], ["00009", "note"]],
     }
-    open(os.path.join(HERE, "expected.json"), "w", encoding="utf-8").write(json.dumps(expected, indent=2, sort_keys=True) + "\n")
+    put(os.path.join(HERE, "expected.json"), (json.dumps(expected, indent=2, sort_keys=True) + "\n").encode("utf-8"))
 
 if __name__ == "__main__":
     main()

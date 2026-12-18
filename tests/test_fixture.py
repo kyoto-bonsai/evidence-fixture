@@ -44,7 +44,8 @@ class Fixture(unittest.TestCase):
 
     def test_build_is_deterministic_and_matches_checksums(self):
         before = {s + "/" + f: read_bytes(os.path.join(FIX, "snapshots", s, f)) for s in ("v1", "v2") for f in FILES}
-        subprocess.check_call([sys.executable, os.path.join(FIX, "build.py")])
+        done = subprocess.run([sys.executable, "-X", "dev", os.path.join(FIX, "build.py")], stderr=subprocess.PIPE)
+        self.assertEqual((done.returncode, done.stderr), (0, b""))   # no warning either: every file is closed
         exp = read_json(os.path.join(FIX, "expected.json"))
         for k, b in before.items():
             self.assertEqual(read_bytes(os.path.join(FIX, "snapshots", k)), b)
