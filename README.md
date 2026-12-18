@@ -124,4 +124,4 @@ Results are in `results/`, one folder per version. A result describes one versio
 
 MIT. See `LICENSE`.
 
-Andrew Steven Pierce orchestrates the AI agents that drafted this, and is accountable for them.
+Andrew Steven Pierce orchestrates the AI agents that found and drafted this, and is accountable for them.
