@@ -153,10 +153,10 @@ class Fixture(unittest.TestCase):
     def test_a_changed_id_is_told_apart_from_a_changed_value(self):
         r = self.edit_lines("v2", "claims", lambda t: t.replace("\n00014,", "\n14,"))
         self.assertEqual(r["C01_text_ids_keep_leading_zeros"]["reason"], "id_changed")
-        self.assertIn("not found 00014; not in the fixture '14'", r["C01_text_ids_keep_leading_zeros"]["detail"])
+        self.assertIn("v2 claims.claim_id: not in the export 00014; not in the fixture '14'", r["C01_text_ids_keep_leading_zeros"]["detail"])
         self.assertEqual(r["C03_effective_and_verified_dates_separate"]["reason"], "row_missing")
 
-    def test_a_lost_link_fails_c04_only(self):
+    def test_a_lost_link_fails_c04_and_not_c01(self):
         r = self.edit_lines("v1", "claim_evidence", lambda t: t.replace("00006,E-0004,context\n", ""))
         self.assertEqual(r["C04_claim_with_several_evidence_rows"]["reason"], "link_lost")
         self.assertEqual(r["C01_text_ids_keep_leading_zeros"]["status"], "pass")
@@ -165,6 +165,54 @@ class Fixture(unittest.TestCase):
         r = self.edit_lines("v2", "evidence", lambda t: t.replace(", Record", ",Record"))
         self.assertEqual(r["C05_quoted_text_commas_breaks_quotes_tabs_spaces"]["reason"], "text_changed")
         self.assertIn("v2 evidence[E-0008]", r["C05_quoted_text_commas_breaks_quotes_tabs_spaces"]["detail"])
+
+    def fresh(self):
+        shutil.rmtree(self.tmp); self.tmp = tempfile.mkdtemp(); copy_snapshots(self.tmp)
+
+    def reasons(self, r):
+        return {k[:3]: v["reason"] for k, v in r.items() if v["status"] == "fail"}
+
+    def test_a_missing_file_does_not_hide_a_malformed_one(self):
+        os.remove(os.path.join(self.tmp, "v1", "evidence.csv"))
+        r = self.edit_lines("v2", "evidence", lambda t: t.replace("\n", ",extra\n", 2).replace(",extra", "", 1))
+        self.assertEqual(r["C05_quoted_text_commas_breaks_quotes_tabs_spaces"]["reason"], "table_malformed")
+        self.assertEqual(r["C11_whole_content_round_trip"]["reason"], "table_malformed")
+        self.assertIn("v2/evidence.csv row 2", r["C11_whole_content_round_trip"]["detail"])
+
+    def test_what_a_changed_id_fails_in_each_case(self):
+        # As README.md says: C01 id_changed; each other case that reads the row, its reason for a missing row.
+        r = self.edit_lines("v2", "claims", lambda t: t.replace("\n00007,", "\n7,"))
+        self.assertEqual(self.reasons(r), {"C01": "id_changed", "C02": "row_missing", "C03": "row_missing",
+                                           "C06": "history_lost", "C11": "content_differs"})
+        self.fresh()
+        r = self.edit_lines("v1", "claim_evidence", lambda t: t.replace("\n00006,", "\n6,"))
+        self.assertEqual(self.reasons(r), {"C01": "id_changed", "C04": "link_lost", "C11": "content_differs"})
+
+    def test_an_added_row_is_id_changed_in_c01(self):
+        r = self.edit_lines("v1", "claims", lambda t: t + t.split("\n")[1].replace("00001,", "99999,", 1) + "\n")
+        self.assertEqual(self.reasons(r), {"C01": "id_changed", "C11": "content_differs"})
+        self.assertEqual(r["C01_text_ids_keep_leading_zeros"]["detail"], "v1 claims.claim_id: not in the fixture '99999'")
+
+    def test_a_renamed_column(self):
+        r = self.edit_lines("v1", "claims", lambda t: t.replace("effective_date", "retired", 1))
+        self.assertEqual(self.reasons(r), {"C03": "column_missing", "C11": "header_differs"})
+        self.fresh()
+        r = self.edit_lines("v1", "claims", lambda t: t.replace("claim_id", "retired", 1))
+        self.assertEqual(set(self.reasons(r).values()), {"table_malformed"})
+        self.assertEqual(sorted(self.reasons(r)), ["C01", "C02", "C03", "C09", "C10", "C11"])
+        self.assertEqual(r["C01_text_ids_keep_leading_zeros"]["detail"], "v1/claims.csv has no claim_id column")
+
+    def test_a_file_that_is_not_csv_text_fails_with_a_reason(self):
+        p = os.path.join(self.tmp, "v1", "claims.csv")
+        with open(p, "wb") as f:
+            f.write(b"\xff")
+        r = check.run(self.tmp)
+        self.assertEqual(r["C11_whole_content_round_trip"]["reason"], "table_malformed")
+        self.assertIn("v1/claims.csv is not UTF-8 text", r["C11_whole_content_round_trip"]["detail"])
+        self.fresh()
+        r = self.edit_lines("v1", "claims", lambda t: t + "x" * 140000 + "\n")
+        self.assertEqual(r["C11_whole_content_round_trip"]["reason"], "table_malformed")
+        self.assertIn("v1/claims.csv cannot be read as CSV", r["C11_whole_content_round_trip"]["detail"])
 
     def test_command_line_exit_status(self):
         out = os.path.join(self.tmp, "report.json")

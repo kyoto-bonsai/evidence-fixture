@@ -22,8 +22,8 @@ Also `fixture/edits/`, two edits of the first snapshot that change the same cell
 
 | Case | What must survive | What the checker reads |
 |---|---|---|
-| C01 | Text ids keep their leading zeros | The set of `claim_id` values in `claims` and in `claim_evidence`, in both snapshots: none lost, none added |
-| C02 | Known, unknown and not applicable stay three different things | `value_state` of every claim, and `value` of claims 00002, 00003 and 00014, in both snapshots |
+| C01 | Text ids keep their leading zeros | The set of `claim_id` values in `claims` and in `claim_evidence`, in both snapshots, compared both ways |
+| C02 | Known, unknown and not applicable stay three different things | `value_state` of every claim, and `value` of claims 00002 and 00003, in both snapshots; `value` of claim 00014, in v2, where it is added |
 | C03 | The date a fact took effect and the date it was checked stay two fields, unchanged | `effective_date` and `verified_date` of every claim, in both snapshots |
 | C04 | A claim keeps all of its evidence rows | The links of claim 00006 (both snapshots) and 00013 (v2 only), with their roles |
 | C05 | Quoted text keeps its commas, line breaks, quotation marks, tabs, and leading and trailing spaces | `quoted_text` of every evidence row, in both snapshots |
@@ -34,7 +34,7 @@ Also `fixture/edits/`, two edits of the first snapshot that change the same cell
 | C10 | `007`, `1.10` and `9007199254740993` stay exactly as written | `value` of claims 00008, 00009 and 00010, in both snapshots |
 | C11 | Everything, cell by cell, in both snapshots | Every cell of the three tables, in both snapshots |
 
-Rows are found by their key (`claim_id`, `evidence_id`, or both for a link), not by their place in the file.
+Rows are found by their key (`claim_id`, `evidence_id`, or both for a link), not by their place in the file. Claims 00013 and 00014 are only in v2, so they are read there alone.
 
 ## Use
 
@@ -44,7 +44,7 @@ Clone this repository and run these from its folder:
 
 ```
 python3 fixture/build.py                      # writes the snapshots again; the bytes do not change
-python3 -m unittest discover -s tests         # 17 tests
+python3 -m unittest discover -s tests         # 22 tests
 python3 check.py --candidate DIR --tool NAME --tool-version V [-o report.json] [--strict]
 ```
 
@@ -62,7 +62,7 @@ One JSON object, `report_schema` 1.0. Every case ends as `pass`, `fail` or `not_
 | Reason | Status | Case | Meaning |
 |---|---|---|---|
 | `ok` | pass | any | Came back as it went in |
-| `id_changed` | fail | C01 | An id the fixture has is not in the export, and the export has an id the fixture does not (the detail names both) |
+| `id_changed` | fail | C01 | The export has a claim id that the fixture does not: an id was rewritten, or a row was added. The detail lists the ids not in the export and those not in the fixture |
 | `state_lost` | fail | C02 | Known, unknown and not applicable no longer differ |
 | `date_changed` | fail | C03 | A date changed |
 | `link_lost` | fail | C04 | An evidence row of a claim went missing, or changed its role |
@@ -72,11 +72,12 @@ One JSON object, `report_schema` 1.0. Every case ends as `pass`, `fail` or `not_
 | `conflict_not_as_expected` | fail | C08 | The conflict was missed, or reported at the wrong cell |
 | `literal_became_missing` | fail | C09 | `NA` or `null` became a missing value |
 | `number_reformatted` | fail | C10 | A number written as text was reformatted |
-| `header_differs`, `content_differs` | fail | C11 | The columns (names or order), or some cells, differ |
-| `row_missing` | fail | C01 to C03, C05, C09, C10 | A row the case reads is not in the export under its key. In C01: ids are missing and none were added |
-| `column_missing` | fail | any but C07, C08 | A column the case reads is not in the export |
-| `table_malformed` | fail | any but C07, C08 | A table cannot be read row by row: the file is empty, a row has more or fewer cells than the header, a key column is missing, or a key appears twice. The detail names the file and the row |
-| `file_missing` | not_evaluated | any | An exported file is not in `DIR` |
+| `header_differs` | fail | C11 | The header row differs in any way: a column missing, renamed, added or moved |
+| `content_differs` | fail | C11 | Some cells differ, or a row is missing or added |
+| `row_missing` | fail | C01, C02, C03, C05, C09, C10 | A row the case reads is not in the export under its key. In C01: claim ids are missing from the export and it has none the fixture lacks. C04 and C06 report a missing row as `link_lost` and `history_lost` |
+| `column_missing` | fail | C02 to C06, C09, C10 | A column the case reads, other than a key, is not in the export (C11 reports this as `header_differs`) |
+| `table_malformed` | fail | every case that reads the table, so never C07 or C08 | A table cannot be read row by row: it is not UTF-8 text, it cannot be parsed as CSV, it is empty, a row has more or fewer cells than the header, a key column is missing, or a key appears twice. The detail names the file, and the row when there is one. A malformed table is reported even when another file the case reads is missing |
+| `file_missing` | not_evaluated | every case that reads the file, so never C07 or C08 | An exported file is not in `DIR`, and no file the case reads is malformed |
 | `no_diff_supplied`, `no_conflict_report_supplied` | not_evaluated | C07, C08 | `--diff` or `--conflicts` was not given |
 
 Exit status:
@@ -116,7 +117,7 @@ Results are in `results/`, one folder per version. A result describes one versio
 - CSV has no way to say "missing" apart from an empty cell. The fixture puts the difference in a column of its own (`value_state`) for that reason.
 - The checker compares cell contents. It records, but does not fail, a file whose bytes differ only in quoting, row order or line ends.
 - A table with a key that appears twice, or a row with more or fewer cells than its header, fails every case that reads it as `table_malformed`: matching rows by key would otherwise keep one copy and drop the rest without a word.
-- Rows are matched by their key. An id that changed fails C01 as `id_changed`, and shows as `row_missing` in each other case that reads that row.
+- Rows are matched by their key. An id that changed fails C01 as `id_changed`, and each other case that reads that row with its reason for a missing row: `row_missing`, or `link_lost` in C04 and `history_lost` in C06.
 
 ## Licence
 

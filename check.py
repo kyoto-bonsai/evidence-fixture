@@ -24,8 +24,13 @@ class Malformed(Exception):
 
 
 def load(path, label):
-    with open(path, newline="", encoding="utf-8") as f:
-        rows = [r for r in csv.reader(f) if r]   # a blank line holds nothing to lose
+    try:
+        with open(path, newline="", encoding="utf-8") as f:
+            rows = [r for r in csv.reader(f) if r]   # a blank line holds nothing to lose
+    except UnicodeDecodeError as e:
+        raise Malformed("%s is not UTF-8 text (byte %d)" % (label, e.start))
+    except csv.Error as e:
+        raise Malformed("%s cannot be read as CSV (%s)" % (label, e))
     if not rows:
         raise Malformed("%s is empty: not even a header row" % label)
     header = rows[0]
@@ -78,18 +83,34 @@ def result(status, reason, detail=""):
     return {"status": status, "reason": reason, "detail": detail}
 
 
+def open_all(cand, files):
+    """Read every (snapshot, table) a case needs. Returns (tables, None), or (None, result) when a
+    file is malformed or missing. Every file is read first, so a malformed table is always
+    reported, even when another file the case needs is missing."""
+    got, missing = {}, None
+    for snap, table in files:
+        if (snap, table) in got:
+            continue
+        try:
+            got[(snap, table)] = candidate(cand, snap, table)
+        except Malformed as e:
+            return None, result("fail", "table_malformed", str(e))
+        if got[(snap, table)] is None and missing is None:
+            missing = "%s/%s.csv" % (snap, table)
+    if missing:
+        return None, result("not_evaluated", "file_missing", missing)
+    return got, None
+
+
 def column_case(cand, reads, reason_changed, reason_missing="row_missing"):
     """Compare cells. `reads` is a list of (snapshot, table, column, claim ids or None for every row).
     A row not found by its key ends as reason_missing; a cell that differs, as reason_changed."""
+    tables, stop = open_all(cand, [(snap, table) for snap, table, _, _ in reads])
+    if stop:
+        return stop
     missing, changed = [], []
     for snap, table, column, ids in reads:
-        try:
-            got = candidate(cand, snap, table)
-        except Malformed as e:
-            return result("fail", "table_malformed", str(e))
-        if got is None:
-            return result("not_evaluated", "file_missing", "%s/%s.csv" % (snap, table))
-        header, rows = got
+        header, rows = tables[(snap, table)]
         if column not in header:
             return result("fail", "column_missing", "%s/%s.csv has no %s column" % (snap, table, column))
         for k, row in fixture(snap, table)[1].items():
@@ -108,24 +129,24 @@ def column_case(cand, reads, reason_changed, reason_missing="row_missing"):
 
 
 def id_case(cand, reads):
-    """C01: the ids in a column, as a set, both ways: none lost, none that the fixture does not have."""
+    """C01: the ids in a key column, as a set, both ways. An id the fixture does not have (a
+    rewritten id, or an added row) is id_changed; ids that are only missing are row_missing."""
+    tables, stop = open_all(cand, [(snap, table) for snap, table, _ in reads])
+    if stop:
+        return stop
     notes, extra_seen = [], False
-    for snap, table, column in reads:
-        try:
-            got = candidate(cand, snap, table)
-        except Malformed as e:
-            return result("fail", "table_malformed", str(e))
-        if got is None:
-            return result("not_evaluated", "file_missing", "%s/%s.csv" % (snap, table))
-        if column not in got[0]:
-            return result("fail", "column_missing", "%s/%s.csv has no %s column" % (snap, table, column))
+    for snap, table, column in reads:   # column is a key column, so keyed() has already checked it is there
         want = {row[column] for row in fixture(snap, table)[1].values()}
-        have = {row[column] for row in got[1].values()}
+        have = {row[column] for row in tables[(snap, table)][1].values()}
         lost, extra = sorted(want - have), sorted(have - want)
         if lost or extra:
             extra_seen = extra_seen or bool(extra)
-            notes.append("%s %s.%s: not found %s; not in the fixture %s" % (
-                snap, table, column, ", ".join(lost[:4]) or "none", ", ".join(repr(x) for x in extra[:4]) or "none"))
+            parts = []
+            if lost:
+                parts.append("not in the export " + ", ".join(lost[:4]))
+            if extra:
+                parts.append("not in the fixture " + ", ".join(repr(x) for x in extra[:4]))
+            notes.append("%s %s.%s: %s" % (snap, table, column, "; ".join(parts)))
     if notes:
         return result("fail", "id_changed" if extra_seen else "row_missing", "; ".join(notes))
     return result("pass", "ok")
@@ -134,16 +155,13 @@ def id_case(cand, reads):
 def whole_content(cand):
     byte_same = True
     expected = read_json(os.path.join(FIX, "expected.json"))["sha256"]
+    tables, stop = open_all(cand, [(snap, table) for snap in SNAPS for table in TABLES])
+    if stop:
+        return stop
     for snap in SNAPS:
         for table in TABLES:
-            try:
-                got = candidate(cand, snap, table)
-            except Malformed as e:
-                return result("fail", "table_malformed", str(e))
-            if got is None:
-                return result("not_evaluated", "file_missing", "%s/%s.csv" % (snap, table))
             hw, want = fixture(snap, table)
-            hg, rows = got
+            hg, rows = tables[(snap, table)]
             if hw != hg:
                 return result("fail", "header_differs", "%s/%s: %r" % (snap, table, hg))
             if want != rows:
@@ -168,7 +186,8 @@ def both(table, column, ids=None):
 
 
 def run(cand, diff=None, conflicts=None):
-    """Every case reads both snapshots unless its rows exist only in v2. README.md lists what each reads."""
+    """What each case reads is listed in README.md. A claim id that is only in v2 (00013, 00014)
+    is read in v2 alone; C06 reads v2 alone; C07 and C08 read the two JSON files."""
     exp = read_json(os.path.join(FIX, "expected.json"))
     r = {}
     r["C01_text_ids_keep_leading_zeros"] = id_case(cand, [(snap, t, "claim_id") for snap in SNAPS for t in ("claims", "claim_evidence")])

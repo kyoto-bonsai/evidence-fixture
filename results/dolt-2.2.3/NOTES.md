@@ -1,6 +1,6 @@
 # Dolt 2.2.3, run on 16 December 2026
 
-Run again on 18 December 2026, when the checker was changed to read both snapshots in each case: the same two cases differ for the same cause, and the stored reports are from that run.
+Run again on 18 December 2026, when the checker was changed to read v2 as well as v1 wherever a case's rows are in both: the same two cases differ for the same cause, and the stored reports are from that run.
 
 Both modes: 9 cases pass, 2 differ. The two differences are one cause, and it is documented Dolt behaviour, not a defect (see "What the source says" at the end).
 
