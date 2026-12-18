@@ -21,7 +21,7 @@
       "status": "pass"
     },
     "C05_quoted_text_commas_breaks_quotes_tabs_spaces": {
-      "detail": "v1 evidence.quoted_text[E-0008]: want ' Record 9007199254740993 ', got 'Record 9007199254740993 '",
+      "detail": "v1 evidence[E-0008].quoted_text: want ' Record 9007199254740993 ', got 'Record 9007199254740993 '; v2 evidence[E-0008].quoted_text: want ' Record 9007199254740993 ', got 'Record 9007199254740993 '",
       "reason": "text_changed",
       "status": "fail"
     },

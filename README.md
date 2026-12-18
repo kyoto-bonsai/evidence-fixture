@@ -16,23 +16,25 @@ Three tables, as CSV, in two snapshots (`fixture/snapshots/v1` and `v2`):
 - `evidence.csv`: one row per source passage, with the quoted words.
 - `claim_evidence.csv`: which evidence belongs to which claim, and in what role.
 
-Also `fixture/edits/`, two edits of the first snapshot that change the same cell in different ways, and `fixture/expected.json`, which holds a checksum for every file, the expected difference between the two snapshots, and the expected conflict.
+Also `fixture/edits/`, two edits of the first snapshot that change the same cell in different ways, and `fixture/expected.json`, which holds a checksum for each of the six snapshot files (the two edits have none), the expected difference between the two snapshots, and the expected conflict.
 
 ## The cases
 
-| Case | What must survive |
-|---|---|
-| C01 | Text ids keep their leading zeros |
-| C02 | Known, unknown and not applicable stay three different things |
-| C03 | The date a fact took effect and the date it was checked stay two fields, unchanged |
-| C04 | A claim keeps all of its evidence rows |
-| C05 | Quoted text keeps its commas, line breaks, quotation marks, tabs, and leading and trailing spaces |
-| C06 | A correction keeps the record it replaced |
-| C07 | The difference between the two snapshots is the expected one |
-| C08 | Two edits to the same cell are reported as a conflict, at that cell |
-| C09 | The words `NA` and `null`, when they are the value, are not turned into missing values |
-| C10 | `007`, `1.10` and `9007199254740993` stay exactly as written |
-| C11 | Everything, cell by cell, in both snapshots |
+| Case | What must survive | What the checker reads |
+|---|---|---|
+| C01 | Text ids keep their leading zeros | The set of `claim_id` values in `claims` and in `claim_evidence`, in both snapshots: none lost, none added |
+| C02 | Known, unknown and not applicable stay three different things | `value_state` of every claim, and `value` of claims 00002, 00003 and 00014, in both snapshots |
+| C03 | The date a fact took effect and the date it was checked stay two fields, unchanged | `effective_date` and `verified_date` of every claim, in both snapshots |
+| C04 | A claim keeps all of its evidence rows | The links of claim 00006 (both snapshots) and 00013 (v2 only), with their roles |
+| C05 | Quoted text keeps its commas, line breaks, quotation marks, tabs, and leading and trailing spaces | `quoted_text` of every evidence row, in both snapshots |
+| C06 | A correction keeps the record it replaced | In v2: `status` of claims 00007 and 00013, `supersedes` of 00013, `value` of 00007 |
+| C07 | The difference between the two snapshots is the expected one | The file given to `--diff` |
+| C08 | Two edits to the same cell are reported as a conflict, at that cell | The file given to `--conflicts` |
+| C09 | The words `NA` and `null`, when they are the value, are not turned into missing values | `value` of claims 00011 and 00012, in both snapshots |
+| C10 | `007`, `1.10` and `9007199254740993` stay exactly as written | `value` of claims 00008, 00009 and 00010, in both snapshots |
+| C11 | Everything, cell by cell, in both snapshots | Every cell of the three tables, in both snapshots |
+
+Rows are found by their key (`claim_id`, `evidence_id`, or both for a link), not by their place in the file.
 
 ## Use
 
@@ -42,7 +44,7 @@ Clone this repository and run these from its folder:
 
 ```
 python3 fixture/build.py                      # writes the snapshots again; the bytes do not change
-python3 -m unittest discover -s tests         # 12 tests
+python3 -m unittest discover -s tests         # 17 tests
 python3 check.py --candidate DIR --tool NAME --tool-version V [-o report.json] [--strict]
 ```
 
@@ -60,17 +62,20 @@ One JSON object, `report_schema` 1.0. Every case ends as `pass`, `fail` or `not_
 | Reason | Status | Case | Meaning |
 |---|---|---|---|
 | `ok` | pass | any | Came back as it went in |
-| `id_changed` | fail | C01 | An id lost its leading zeros or changed otherwise |
+| `id_changed` | fail | C01 | An id the fixture has is not in the export, and the export has an id the fixture does not (the detail names both) |
 | `state_lost` | fail | C02 | Known, unknown and not applicable no longer differ |
 | `date_changed` | fail | C03 | A date changed |
-| `link_lost` | fail | C04 | An evidence row of a claim went missing |
+| `link_lost` | fail | C04 | An evidence row of a claim went missing, or changed its role |
 | `text_changed` | fail | C05 | Quoted text changed |
-| `history_lost` | fail | C06 | A correction lost the record it replaced |
+| `history_lost` | fail | C06 | A correction lost the record it replaced, or that record changed |
 | `diff_differs` | fail | C07 | The difference is not the expected one |
 | `conflict_not_as_expected` | fail | C08 | The conflict was missed, or reported at the wrong cell |
 | `literal_became_missing` | fail | C09 | `NA` or `null` became a missing value |
 | `number_reformatted` | fail | C10 | A number written as text was reformatted |
-| `header_differs`, `content_differs` | fail | C11 | The columns, or some cells, differ |
+| `header_differs`, `content_differs` | fail | C11 | The columns (names or order), or some cells, differ |
+| `row_missing` | fail | C01 to C03, C05, C09, C10 | A row the case reads is not in the export under its key. In C01: ids are missing and none were added |
+| `column_missing` | fail | any but C07, C08 | A column the case reads is not in the export |
+| `table_malformed` | fail | any but C07, C08 | A table cannot be read row by row: the file is empty, a row has more or fewer cells than the header, a key column is missing, or a key appears twice. The detail names the file and the row |
 | `file_missing` | not_evaluated | any | An exported file is not in `DIR` |
 | `no_diff_supplied`, `no_conflict_report_supplied` | not_evaluated | C07, C08 | `--diff` or `--conflicts` was not given |
 
@@ -101,7 +106,7 @@ python3 check.py --candidate out-declared --diff out-declared/diff.json --confli
     --tool dolt --tool-version "$(cut -d' ' -f3 out-declared/dolt-version.txt)" -o report-declared.json --strict
 ```
 
-The adapter prints one line when it has written its files. On Dolt 2.2.3 and 2.6.2 the report ends with status 1: C05 and C11 fail, both from one cell whose leading space Dolt drops on import, on purpose. `results/dolt-2.2.3/NOTES.md` explains it.
+The adapter prints one line when it has written its files. On Dolt 2.2.3 and 2.6.2 the report ends with status 1: C05 and C11 fail, both from one evidence passage (`E-0008`, in both snapshots) whose leading space Dolt drops on import, on purpose. `results/dolt-2.2.3/NOTES.md` explains it.
 
 Results are in `results/`, one folder per version. A result describes one version of one tool on one day, and nothing more.
 
@@ -110,7 +115,8 @@ Results are in `results/`, one folder per version. A result describes one versio
 - It is a fixture, not a benchmark. It has 14 claims. Passing it shows that these cases survived, not that a tool is correct.
 - CSV has no way to say "missing" apart from an empty cell. The fixture puts the difference in a column of its own (`value_state`) for that reason.
 - The checker compares cell contents. It records, but does not fail, a file whose bytes differ only in quoting, row order or line ends.
-- Rows are matched by their id. An id that changed (C01) also fails every other case that reads that row.
+- A table with a key that appears twice, or a row with more or fewer cells than its header, fails every case that reads it as `table_malformed`: matching rows by key would otherwise keep one copy and drop the rest without a word.
+- Rows are matched by their key. An id that changed fails C01 as `id_changed`, and shows as `row_missing` in each other case that reads that row.
 
 ## Licence
 

@@ -123,6 +123,49 @@ class Fixture(unittest.TestCase):
         self.assertEqual(r["C05_quoted_text_commas_breaks_quotes_tabs_spaces"]["status"], "not_evaluated")
         self.assertEqual(r["C11_whole_content_round_trip"]["status"], "not_evaluated")
 
+    def edit_lines(self, snap, table, fn):
+        p = os.path.join(self.tmp, snap, table + ".csv")
+        with open(p, newline="", encoding="utf-8") as f:
+            text = f.read()
+        with open(p, "w", newline="", encoding="utf-8") as f:
+            f.write(fn(text))
+        return check.run(self.tmp)
+
+    def test_a_repeated_key_or_a_row_of_the_wrong_width_fails_never_passes(self):
+        # A conflicting copy of the first row, before the original: a dictionary would keep only one.
+        def dup(text):
+            lines = text.split("\n")
+            return "\n".join([lines[0], lines[1].replace("30 days", "99 days")] + lines[1:])
+        r = self.edit_lines("v1", "claims", dup)
+        self.assertEqual(r["C11_whole_content_round_trip"]["reason"], "table_malformed")
+        self.assertIn("repeats the key 00001", r["C11_whole_content_round_trip"]["detail"])
+        self.assertEqual(r["C01_text_ids_keep_leading_zeros"]["reason"], "table_malformed")
+        shutil.rmtree(self.tmp); self.tmp = tempfile.mkdtemp(); copy_snapshots(self.tmp)
+        r = self.edit_lines("v1", "claims", lambda t: t.replace("\n", ",extra\n", 2).replace(",extra", "", 1))
+        self.assertEqual(r["C11_whole_content_round_trip"]["reason"], "table_malformed")
+        self.assertIn("row 2 has 11 cells; the header has 10", r["C11_whole_content_round_trip"]["detail"])
+
+    def test_an_empty_export_fails_with_a_reason(self):
+        r = self.edit_lines("v1", "claims", lambda t: "")
+        self.assertEqual(r["C11_whole_content_round_trip"]["reason"], "table_malformed")
+        self.assertIn("is empty", r["C02_known_unknown_not_applicable_distinct"]["detail"])
+
+    def test_a_changed_id_is_told_apart_from_a_changed_value(self):
+        r = self.edit_lines("v2", "claims", lambda t: t.replace("\n00014,", "\n14,"))
+        self.assertEqual(r["C01_text_ids_keep_leading_zeros"]["reason"], "id_changed")
+        self.assertIn("not found 00014; not in the fixture '14'", r["C01_text_ids_keep_leading_zeros"]["detail"])
+        self.assertEqual(r["C03_effective_and_verified_dates_separate"]["reason"], "row_missing")
+
+    def test_a_lost_link_fails_c04_only(self):
+        r = self.edit_lines("v1", "claim_evidence", lambda t: t.replace("00006,E-0004,context\n", ""))
+        self.assertEqual(r["C04_claim_with_several_evidence_rows"]["reason"], "link_lost")
+        self.assertEqual(r["C01_text_ids_keep_leading_zeros"]["status"], "pass")
+
+    def test_cases_read_both_snapshots(self):
+        r = self.edit_lines("v2", "evidence", lambda t: t.replace(", Record", ",Record"))
+        self.assertEqual(r["C05_quoted_text_commas_breaks_quotes_tabs_spaces"]["reason"], "text_changed")
+        self.assertIn("v2 evidence[E-0008]", r["C05_quoted_text_commas_breaks_quotes_tabs_spaces"]["detail"])
+
     def test_command_line_exit_status(self):
         out = os.path.join(self.tmp, "report.json")
         self.assertEqual(check.main(["--candidate", self.tmp, "--tool", "copy", "--tool-version", "0", "-o", out]), 0)
