@@ -15,7 +15,7 @@ Both modes: 9 cases pass, 2 differ. The two differences are one cause, and it is
 
 So the change happens when the CSV is read, only for unquoted fields, and only at the start of the field. Export is not the cause: it writes fields with outer spaces inside quotes.
 
-**Not known.** Whether the newest release behaves the same: this run used the version installed on the machine, 2.2.3, and the newest release on that day was 2.8.4. It is intended (see the last section). Four searches of the project's issues found no report of it.
+**Later versions.** Dolt 2.6.2, run on 18 December 2026, gives the same result in both modes, case by case (`results/dolt-2.6.2/`). The newest release on 16 December, 2.8.4, has not been run. The behaviour is intended (see the last section). Four searches of the project's issues found no report of it.
 
 **Everything else passed**, including in `inferred` mode: ids kept their leading zeros (the columns were created as text), `NA` and `null` stayed words, the snapshot difference matched, and the two edits to one cell were reported as a conflict at that cell while the two harmless edits merged.
 

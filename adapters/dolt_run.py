@@ -110,6 +110,11 @@ def main():
         write(os.path.join(out, "schema.sql"), dolt(repo, "schema", "show"))
     finally:
         shutil.rmtree(repo, ignore_errors=True)
+    with open(os.path.join(out, "dolt-version.txt"), encoding="utf-8") as f:
+        version = f.read().strip()
+    print("dolt_run.py: %s, mode %s: wrote v1/, v2/, diff.json, conflicts.json, clean-merge-notes.json, "
+          "dolt-version.txt and schema.sql to %s" % (version, a.mode, out))
+    return 0
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -101,7 +101,9 @@ python3 check.py --candidate out-declared --diff out-declared/diff.json --confli
     --tool dolt --tool-version "$(cut -d' ' -f3 out-declared/dolt-version.txt)" -o report-declared.json --strict
 ```
 
-Results from one run are in `results/`. A result describes one version of one tool on one day, and nothing more.
+The adapter prints one line when it has written its files. On Dolt 2.2.3 and 2.6.2 the report ends with status 1: C05 and C11 fail, both from one cell whose leading space Dolt drops on import, on purpose. `results/dolt-2.2.3/NOTES.md` explains it.
+
+Results are in `results/`, one folder per version. A result describes one version of one tool on one day, and nothing more.
 
 ## Limits
 
