@@ -38,7 +38,7 @@ Rows are found by their key (`claim_id`, `evidence_id`, or both for a link), not
 
 ## Use
 
-Needs Python 3.9 or later and nothing else. The tests pass on Python 3.9, 3.12, 3.13 and 3.14 on macOS and on Python 3.12 on Linux; it has not been run on Windows.
+Needs Python 3.9 or later and nothing else. The tests pass on Python 3.9, 3.12, 3.13 and 3.14 on macOS, on Python 3.9, 3.12 and 3.14 on Linux and on Python 3.14 on Windows; GitHub runs them on all three at every push (`.github/workflows/tests.yml`). On Windows nothing beyond the tests has been tried.
 
 Clone this repository and run these from its folder:
 
