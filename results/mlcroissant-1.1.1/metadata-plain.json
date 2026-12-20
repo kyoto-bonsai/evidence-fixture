@@ -1,0 +1,710 @@
+{
+  "@context": {
+    "@language": "en",
+    "@vocab": "https://schema.org/",
+    "sc": "https://schema.org/",
+    "cr": "http://mlcommons.org/croissant/",
+    "rai": "http://mlcommons.org/croissant/RAI/",
+    "dct": "http://purl.org/dc/terms/",
+    "conformsTo": "dct:conformsTo",
+    "data": {
+      "@id": "cr:data",
+      "@type": "@json"
+    },
+    "examples": {
+      "@id": "cr:examples",
+      "@type": "@json"
+    },
+    "dataType": {
+      "@id": "cr:dataType",
+      "@type": "@vocab"
+    },
+    "name": {
+      "@container": "@language"
+    },
+    "description": {
+      "@container": "@language"
+    },
+    "arrayShape": "cr:arrayShape",
+    "citeAs": "cr:citeAs",
+    "column": "cr:column",
+    "containedIn": "cr:containedIn",
+    "equivalentProperty": "cr:equivalentProperty",
+    "extract": "cr:extract",
+    "field": "cr:field",
+    "fileProperty": "cr:fileProperty",
+    "fileObject": "cr:fileObject",
+    "fileSet": "cr:fileSet",
+    "format": "cr:format",
+    "includes": "cr:includes",
+    "isArray": "cr:isArray",
+    "isLiveDataset": "cr:isLiveDataset",
+    "jsonPath": "cr:jsonPath",
+    "key": "cr:key",
+    "md5": "cr:md5",
+    "parentField": "cr:parentField",
+    "path": "cr:path",
+    "recordSet": "cr:recordSet",
+    "references": "cr:references",
+    "regex": "cr:regex",
+    "repeated": "cr:repeated",
+    "replace": "cr:replace",
+    "samplingRate": "cr:samplingRate",
+    "separator": "cr:separator",
+    "source": "cr:source",
+    "subField": "cr:subField",
+    "transform": "cr:transform"
+  },
+  "@type": "sc:Dataset",
+  "conformsTo": "http://mlcommons.org/croissant/1.1",
+  "name": "evidence-fixture",
+  "description": "A small, invented data set of claims with their sources, in two snapshots. Every row is made up.",
+  "license": "https://spdx.org/licenses/MIT.html",
+  "url": "https://github.com/kyoto-bonsai/evidence-fixture",
+  "datePublished": "2026-12-19",
+  "creator": {
+    "@type": "sc:Person",
+    "name": "Andrew Steven Pierce"
+  },
+  "citeAs": "@misc{evidencefixture, author = {Andrew Steven Pierce}, title = {evidence-fixture}, year = {2026}, url = {https://github.com/kyoto-bonsai/evidence-fixture}}",
+  "distribution": [
+    {
+      "@type": "cr:FileObject",
+      "@id": "claims-v1.csv",
+      "name": "claims-v1.csv",
+      "contentUrl": "fixture/snapshots/v1/claims.csv",
+      "encodingFormat": "text/csv",
+      "sha256": "e14b312b1b4cc6fca38870b9b16d9076120e67d20e7571cf02bec1324e653fd0"
+    },
+    {
+      "@type": "cr:FileObject",
+      "@id": "evidence-v1.csv",
+      "name": "evidence-v1.csv",
+      "contentUrl": "fixture/snapshots/v1/evidence.csv",
+      "encodingFormat": "text/csv",
+      "sha256": "aeb652f49b6ad925f83fdd1fe20b51956f24d2c3f15ef5f6acff9ddb72295ab8"
+    },
+    {
+      "@type": "cr:FileObject",
+      "@id": "claim_evidence-v1.csv",
+      "name": "claim_evidence-v1.csv",
+      "contentUrl": "fixture/snapshots/v1/claim_evidence.csv",
+      "encodingFormat": "text/csv",
+      "sha256": "d840c6a247fe863f75163c63ccbd0d749ec6c841ef80c6783cb6e4b694b2003e"
+    },
+    {
+      "@type": "cr:FileObject",
+      "@id": "claims-v2.csv",
+      "name": "claims-v2.csv",
+      "contentUrl": "fixture/snapshots/v2/claims.csv",
+      "encodingFormat": "text/csv",
+      "sha256": "5ce3de9a53b22055ec1dc7aec6b2dc4a8443be0666386e6f8e9f99efc239ea09"
+    },
+    {
+      "@type": "cr:FileObject",
+      "@id": "evidence-v2.csv",
+      "name": "evidence-v2.csv",
+      "contentUrl": "fixture/snapshots/v2/evidence.csv",
+      "encodingFormat": "text/csv",
+      "sha256": "be17c6e07adffaa48c8f291674bd359a6d9a6feea26faf476b50105c030a0a40"
+    },
+    {
+      "@type": "cr:FileObject",
+      "@id": "claim_evidence-v2.csv",
+      "name": "claim_evidence-v2.csv",
+      "contentUrl": "fixture/snapshots/v2/claim_evidence.csv",
+      "encodingFormat": "text/csv",
+      "sha256": "fa94f4ddf25ca4d55e941f62700d894aef5419b2bdc46548419cba900d0569b1"
+    }
+  ],
+  "recordSet": [
+    {
+      "@type": "cr:RecordSet",
+      "@id": "claims_v1",
+      "name": "claims_v1",
+      "key": [
+        {
+          "@id": "claims_v1/claim_id"
+        }
+      ],
+      "field": [
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v1/claim_id",
+          "name": "claim_id",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v1.csv"
+            },
+            "extract": {
+              "column": "claim_id"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v1/jurisdiction",
+          "name": "jurisdiction",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v1.csv"
+            },
+            "extract": {
+              "column": "jurisdiction"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v1/question",
+          "name": "question",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v1.csv"
+            },
+            "extract": {
+              "column": "question"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v1/value",
+          "name": "value",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v1.csv"
+            },
+            "extract": {
+              "column": "value"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v1/value_state",
+          "name": "value_state",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v1.csv"
+            },
+            "extract": {
+              "column": "value_state"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v1/effective_date",
+          "name": "effective_date",
+          "dataType": "sc:Date",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v1.csv"
+            },
+            "extract": {
+              "column": "effective_date"
+            },
+            "format": "yyyy-MM-dd"
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v1/verified_date",
+          "name": "verified_date",
+          "dataType": "sc:Date",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v1.csv"
+            },
+            "extract": {
+              "column": "verified_date"
+            },
+            "format": "yyyy-MM-dd"
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v1/status",
+          "name": "status",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v1.csv"
+            },
+            "extract": {
+              "column": "status"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v1/supersedes",
+          "name": "supersedes",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v1.csv"
+            },
+            "extract": {
+              "column": "supersedes"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v1/note",
+          "name": "note",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v1.csv"
+            },
+            "extract": {
+              "column": "note"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "@type": "cr:RecordSet",
+      "@id": "evidence_v1",
+      "name": "evidence_v1",
+      "key": [
+        {
+          "@id": "evidence_v1/evidence_id"
+        }
+      ],
+      "field": [
+        {
+          "@type": "cr:Field",
+          "@id": "evidence_v1/evidence_id",
+          "name": "evidence_id",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "evidence-v1.csv"
+            },
+            "extract": {
+              "column": "evidence_id"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "evidence_v1/source_title",
+          "name": "source_title",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "evidence-v1.csv"
+            },
+            "extract": {
+              "column": "source_title"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "evidence_v1/locator",
+          "name": "locator",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "evidence-v1.csv"
+            },
+            "extract": {
+              "column": "locator"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "evidence_v1/quoted_text",
+          "name": "quoted_text",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "evidence-v1.csv"
+            },
+            "extract": {
+              "column": "quoted_text"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "evidence_v1/retrieved_date",
+          "name": "retrieved_date",
+          "dataType": "sc:Date",
+          "source": {
+            "fileObject": {
+              "@id": "evidence-v1.csv"
+            },
+            "extract": {
+              "column": "retrieved_date"
+            },
+            "format": "yyyy-MM-dd"
+          }
+        }
+      ]
+    },
+    {
+      "@type": "cr:RecordSet",
+      "@id": "claim_evidence_v1",
+      "name": "claim_evidence_v1",
+      "key": [
+        {
+          "@id": "claim_evidence_v1/claim_id"
+        },
+        {
+          "@id": "claim_evidence_v1/evidence_id"
+        }
+      ],
+      "field": [
+        {
+          "@type": "cr:Field",
+          "@id": "claim_evidence_v1/claim_id",
+          "name": "claim_id",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claim_evidence-v1.csv"
+            },
+            "extract": {
+              "column": "claim_id"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claim_evidence_v1/evidence_id",
+          "name": "evidence_id",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claim_evidence-v1.csv"
+            },
+            "extract": {
+              "column": "evidence_id"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claim_evidence_v1/role",
+          "name": "role",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claim_evidence-v1.csv"
+            },
+            "extract": {
+              "column": "role"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "@type": "cr:RecordSet",
+      "@id": "claims_v2",
+      "name": "claims_v2",
+      "key": [
+        {
+          "@id": "claims_v2/claim_id"
+        }
+      ],
+      "field": [
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v2/claim_id",
+          "name": "claim_id",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v2.csv"
+            },
+            "extract": {
+              "column": "claim_id"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v2/jurisdiction",
+          "name": "jurisdiction",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v2.csv"
+            },
+            "extract": {
+              "column": "jurisdiction"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v2/question",
+          "name": "question",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v2.csv"
+            },
+            "extract": {
+              "column": "question"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v2/value",
+          "name": "value",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v2.csv"
+            },
+            "extract": {
+              "column": "value"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v2/value_state",
+          "name": "value_state",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v2.csv"
+            },
+            "extract": {
+              "column": "value_state"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v2/effective_date",
+          "name": "effective_date",
+          "dataType": "sc:Date",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v2.csv"
+            },
+            "extract": {
+              "column": "effective_date"
+            },
+            "format": "yyyy-MM-dd"
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v2/verified_date",
+          "name": "verified_date",
+          "dataType": "sc:Date",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v2.csv"
+            },
+            "extract": {
+              "column": "verified_date"
+            },
+            "format": "yyyy-MM-dd"
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v2/status",
+          "name": "status",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v2.csv"
+            },
+            "extract": {
+              "column": "status"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v2/supersedes",
+          "name": "supersedes",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v2.csv"
+            },
+            "extract": {
+              "column": "supersedes"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claims_v2/note",
+          "name": "note",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claims-v2.csv"
+            },
+            "extract": {
+              "column": "note"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "@type": "cr:RecordSet",
+      "@id": "evidence_v2",
+      "name": "evidence_v2",
+      "key": [
+        {
+          "@id": "evidence_v2/evidence_id"
+        }
+      ],
+      "field": [
+        {
+          "@type": "cr:Field",
+          "@id": "evidence_v2/evidence_id",
+          "name": "evidence_id",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "evidence-v2.csv"
+            },
+            "extract": {
+              "column": "evidence_id"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "evidence_v2/source_title",
+          "name": "source_title",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "evidence-v2.csv"
+            },
+            "extract": {
+              "column": "source_title"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "evidence_v2/locator",
+          "name": "locator",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "evidence-v2.csv"
+            },
+            "extract": {
+              "column": "locator"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "evidence_v2/quoted_text",
+          "name": "quoted_text",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "evidence-v2.csv"
+            },
+            "extract": {
+              "column": "quoted_text"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "evidence_v2/retrieved_date",
+          "name": "retrieved_date",
+          "dataType": "sc:Date",
+          "source": {
+            "fileObject": {
+              "@id": "evidence-v2.csv"
+            },
+            "extract": {
+              "column": "retrieved_date"
+            },
+            "format": "yyyy-MM-dd"
+          }
+        }
+      ]
+    },
+    {
+      "@type": "cr:RecordSet",
+      "@id": "claim_evidence_v2",
+      "name": "claim_evidence_v2",
+      "key": [
+        {
+          "@id": "claim_evidence_v2/claim_id"
+        },
+        {
+          "@id": "claim_evidence_v2/evidence_id"
+        }
+      ],
+      "field": [
+        {
+          "@type": "cr:Field",
+          "@id": "claim_evidence_v2/claim_id",
+          "name": "claim_id",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claim_evidence-v2.csv"
+            },
+            "extract": {
+              "column": "claim_id"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claim_evidence_v2/evidence_id",
+          "name": "evidence_id",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claim_evidence-v2.csv"
+            },
+            "extract": {
+              "column": "evidence_id"
+            }
+          }
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "claim_evidence_v2/role",
+          "name": "role",
+          "dataType": "sc:Text",
+          "source": {
+            "fileObject": {
+              "@id": "claim_evidence-v2.csv"
+            },
+            "extract": {
+              "column": "role"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -111,6 +111,32 @@ The adapter prints one line when it has written its files. On Dolt 2.2.3, 2.6.2 
 
 Results are in `results/`, one folder per version. A result describes one version of one tool on one day, and nothing more.
 
+## Another adapter: Croissant
+
+[Croissant](https://github.com/mlcommons/croissant) is a format for describing a data set so that machine-learning tools can load it, and mlcroissant is that project's Python library. mlcroissant must be installed for the Python that runs the adapter ([package page](https://pypi.org/project/mlcroissant/)); it was tried on Python 3.10, 3.12, 3.13 and 3.14. The adapter installs nothing; without mlcroissant it stops with one sentence and status 2. It stops the same way if `DIR` is the fixture's own folder.
+
+`python3 adapters/croissant_run.py --mode plain|linked --out DIR` describes the six snapshot tables in Croissant 1.1, reads each one back through mlcroissant, and writes it as CSV. `plain` describes the tables with no reference between them. `linked` adds the references the data means: each link names its claim and its evidence, and a claim names the earlier claim it replaces, which is a row of the same table. In `DIR` it writes:
+
+- `v1/` and `v2/`: the tables that could be read. A missing value is written as an empty cell, and a date as `yyyy-MM-dd`;
+- `unreadable.json`: the tables that could not be read, with the error. The checker reports the cases that need them as `not_evaluated`;
+- `metadata.json`: the Croissant description. Its file addresses start at the root of this repository;
+- `mlcroissant-version.txt`: the version that ran.
+
+```
+python3 adapters/croissant_run.py --mode plain --out out-plain
+python3 check.py --candidate out-plain --tool mlcroissant \
+    --tool-version "$(cut -d' ' -f2 out-plain/mlcroissant-version.txt)" -o report-plain.json --strict
+```
+
+What came back on mlcroissant 1.1.1, on 20 December 2026:
+
+- **Quoted text came back whole** (C05), in both modes.
+- **Ids lost their zeros** in `plain`: `00001` became `1`. The checker finds rows by their id, so this one change fails eight cases. Another user had already [reported it](https://github.com/mlcommons/croissant/issues/1068), and [their fix](https://github.com/mlcommons/croissant/pull/1069) was approved and still open; with it, only C09 and C11 fail.
+- **The words `NA` and `null` came back empty** in `plain`. That is why C09 and C11 still fail with the fix.
+- **A correction that names a row of its own table stopped the reading** in `linked`: four of the six tables could not be read, so the eight cases that need them are `not_evaluated`. A small example is in [a comment from this account on the project's issue 904](https://github.com/mlcommons/croissant/issues/904#issuecomment-7884017200).
+
+C07 and C08 are `not_evaluated` in both modes: the adapter writes no difference and no conflict report. `results/mlcroissant-1.1.1/NOTES.md` has the detail and the other versions tried.
+
 ## Limits
 
 - It is a fixture, not a benchmark. It has 14 claims. Passing it shows that these cases survived, not that a tool is correct.

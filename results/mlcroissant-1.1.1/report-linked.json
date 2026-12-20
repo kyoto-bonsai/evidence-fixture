@@ -1,0 +1,68 @@
+{
+  "cases": {
+    "C01_text_ids_keep_leading_zeros": {
+      "detail": "v1/claims.csv",
+      "reason": "file_missing",
+      "status": "not_evaluated"
+    },
+    "C02_known_unknown_not_applicable_distinct": {
+      "detail": "v1/claims.csv",
+      "reason": "file_missing",
+      "status": "not_evaluated"
+    },
+    "C03_effective_and_verified_dates_separate": {
+      "detail": "v1/claims.csv",
+      "reason": "file_missing",
+      "status": "not_evaluated"
+    },
+    "C04_claim_with_several_evidence_rows": {
+      "detail": "v1/claim_evidence.csv",
+      "reason": "file_missing",
+      "status": "not_evaluated"
+    },
+    "C05_quoted_text_commas_breaks_quotes_tabs_spaces": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C06_correction_keeps_superseded_record": {
+      "detail": "v2/claims.csv",
+      "reason": "file_missing",
+      "status": "not_evaluated"
+    },
+    "C07_snapshot_difference_as_expected": {
+      "detail": "",
+      "reason": "no_diff_supplied",
+      "status": "not_evaluated"
+    },
+    "C08_conflicting_edit_reported": {
+      "detail": "",
+      "reason": "no_conflict_report_supplied",
+      "status": "not_evaluated"
+    },
+    "C09_words_that_look_like_missing_values": {
+      "detail": "v1/claims.csv",
+      "reason": "file_missing",
+      "status": "not_evaluated"
+    },
+    "C10_numbers_that_are_text": {
+      "detail": "v1/claims.csv",
+      "reason": "file_missing",
+      "status": "not_evaluated"
+    },
+    "C11_whole_content_round_trip": {
+      "detail": "v1/claims.csv",
+      "reason": "file_missing",
+      "status": "not_evaluated"
+    }
+  },
+  "counts": {
+    "fail": 0,
+    "not_evaluated": 10,
+    "pass": 1
+  },
+  "fixture_schema": "1.0",
+  "report_schema": "1.0",
+  "tool": "mlcroissant",
+  "tool_version": "1.1.1"
+}
