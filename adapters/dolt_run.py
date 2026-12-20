@@ -89,7 +89,14 @@ def main():
     if not shutil.which("dolt"):
         sys.stderr.write("dolt_run.py: Dolt is not installed (no dolt on PATH); see https://www.dolthub.com/docs/introduction/installation/\n")
         return 2
-    out = os.path.abspath(a.out); os.makedirs(out, exist_ok=True)
+    out = os.path.abspath(a.out)
+    for snap in ("v1", "v2"):   # before anything is written
+        for table in KEYS:
+            source, path = (os.path.join(d, snap, table + ".csv") for d in (os.path.join(FIX, "snapshots"), out))
+            if os.path.exists(path) and os.path.samefile(path, source):
+                sys.stderr.write("dolt_run.py: --out %s holds the fixture's own files; choose another folder\n" % a.out)
+                return 2
+    os.makedirs(out, exist_ok=True)
     repo = tempfile.mkdtemp(prefix="fixture-dolt-")
     try:
         dolt(repo, "init", "--name", "fixture", "--email", "fixture@example.invalid")

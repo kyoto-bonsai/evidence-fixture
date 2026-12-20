@@ -90,7 +90,7 @@ Exit status:
 
 ## An adapter that exists: Dolt
 
-Dolt must be installed and on your PATH ([installation](https://www.dolthub.com/docs/introduction/installation/)). The adapter installs nothing; without Dolt it stops with one sentence and status 2.
+Dolt must be installed and on your PATH ([installation](https://www.dolthub.com/docs/introduction/installation/)). The adapter installs nothing; without Dolt it stops with one sentence and status 2. It stops the same way if `DIR` is the fixture's own folder.
 
 `python3 adapters/dolt_run.py --mode declared|inferred --out DIR` loads both snapshots into a new temporary Dolt repository, commits each, exports them, reads the difference, and merges the two edits. `declared` creates the tables with text columns first. `inferred` lets Dolt choose the column types from the CSV. The temporary repository is deleted afterwards. In `DIR` it writes:
 
