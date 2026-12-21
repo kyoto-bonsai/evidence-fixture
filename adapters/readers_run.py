@@ -8,7 +8,9 @@ A plain name is the reader as it comes: no option that changes how a cell is rea
 in -text is the same reader told to keep every cell as text. Each of the six snapshot files is read
 and written on its own. Writes DIR/v1, DIR/v2 and DIR/reader.txt (one line: what ran, with versions).
 Works on temporary copies of the snapshots. Installs nothing: when a reader's package or program is
-missing it stops with one sentence and status 2.
+missing it stops with one sentence and status 2. DIR must not already hold an export: when reader.txt
+or one of the six CSV files is there, it stops with one sentence and status 2 and changes nothing. It
+removes no file but the ones it wrote in the same run, and those only when that run could not finish.
 """
 import argparse, csv, os, platform, shutil, subprocess, sys, tempfile
 from importlib import metadata
@@ -188,6 +190,24 @@ def main(argv=None):
             if os.path.exists(path) and os.path.samefile(path, source):
                 sys.stderr.write("readers_run.py: --out %s holds the fixture's own files; choose another folder\n" % a.out)
                 return 2
+    # This script writes only into a folder that holds no export, and removes nothing it did not write in
+    # this run. So an export already in DIR is never replaced, relabelled or lost, whoever made it.
+    new_folders, nearest = [], out
+    while not os.path.lexists(nearest) and os.path.dirname(nearest) != nearest:   # the folders this run would have to make
+        new_folders.insert(0, nearest)
+        nearest = os.path.dirname(nearest)
+    for path in [nearest] + [os.path.join(out, snap) for snap in SNAPS]:
+        if os.path.lexists(path) and not os.path.isdir(path):
+            sys.stderr.write("readers_run.py: --out %s: %s is not a folder; nothing was changed\n" % (a.out, path))
+            return 2
+        if path != nearest and not os.path.isdir(path):
+            new_folders.append(path)
+    files = [os.path.join(out, snap, table + ".csv") for snap in SNAPS for table in TABLES] + [os.path.join(out, "reader.txt")]
+    held = [os.path.relpath(path, out) for path in files if os.path.lexists(path)]
+    if held:
+        sys.stderr.write("readers_run.py: --out %s already holds an export (%s%s); nothing was changed: give a folder with no export in it\n"
+                         % (a.out, held[0], " and %d more" % (len(held) - 1) if held[1:] else ""))
+        return 2
     text = a.reader.endswith("-text")
     try:
         version, go = READERS[a.reader[:-5] if text else a.reader](text)
@@ -195,9 +215,18 @@ def main(argv=None):
         sys.stderr.write("readers_run.py: %s cannot run: %s\n" % (a.reader, e))
         return 2
     here = os.getcwd()
-    for name in [os.path.join(snap, table + ".csv") for snap in SNAPS for table in TABLES] + ["reader.txt"]:
-        if os.path.exists(os.path.join(out, name)):
-            os.remove(os.path.join(out, name))   # what an earlier run left must not stand for what this run could not write
+    written = []
+
+    def take_back():   # a run that cannot finish leaves DIR as it found it
+        for path in written:
+            if os.path.lexists(path):
+                os.remove(path)
+        for path in reversed(new_folders):
+            try:
+                os.rmdir(path)
+            except OSError:
+                pass
+
     try:
         for snap in SNAPS:
             os.makedirs(os.path.join(out, snap), exist_ok=True)
@@ -210,16 +239,22 @@ def main(argv=None):
                     os.chdir(tmp)
                     go(src, dst)
                     os.chdir(here)
+                    written.append(path)
                     shutil.copyfile(dst, path)
                 finally:
                     os.chdir(here)
                     shutil.rmtree(tmp, ignore_errors=True)
+        line = "%s%s (Python %s)" % (version, ", every cell kept as text" if text else "", platform.python_version())
+        written.append(files[-1])
+        with open(files[-1], "w", encoding="utf-8") as f:
+            f.write(line + "\n")
     except ImportError as e:
+        take_back()
         sys.stderr.write("readers_run.py: %s cannot run: %s\n" % (a.reader, e))
         return 2
-    line = "%s%s (Python %s)" % (version, ", every cell kept as text" if text else "", platform.python_version())
-    with open(os.path.join(out, "reader.txt"), "w", encoding="utf-8") as f:
-        f.write(line + "\n")
+    except BaseException:
+        take_back()
+        raise
     print("readers_run.py: %s: wrote v1/, v2/ and reader.txt to %s" % (line, out))
     return 0
 

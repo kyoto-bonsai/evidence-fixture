@@ -2,7 +2,7 @@
 
 mlcroissant 1.1.1 was the newest release on the day of the run (published 5 October 2026). The run was on macOS (arm64) with Python 3.13.13 and pandas 3.1.2, with `adapters/croissant_run.py`, once per mode. The description is Croissant 1.1. It loads with one warning, that `version` is recommended: the fixture has no version number.
 
-Run again on 21 December 2026, when the checker was changed to find a row whose id came back as a number by that number. 1.1.1 was still the newest release. The description files came out the same, byte for byte, and the stored reports are from that run.
+Run again on 21 December 2026, when the checker was changed to find a row whose id came back as a number by that number. 1.1.1 was still the newest release. The description files came out the same, byte for byte, and the stored reports are from that run. Later that day the checker also began to hold a link to the id the export gives its claim; made again from the same exports, the reports show no case changed.
 
 ## `plain`: 5 cases pass, 4 fail, 2 are not evaluated
 

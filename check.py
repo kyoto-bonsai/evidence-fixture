@@ -17,11 +17,12 @@ import argparse, csv, hashlib, io, json, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIX = os.path.join(HERE, "fixture")
 TABLES = {"claims": ["claim_id"], "evidence": ["evidence_id"], "claim_evidence": ["claim_id", "evidence_id"]}   # table -> key columns
-REFERS = {("claims", "supersedes"): "claims"}   # (table, column) -> the table whose one-column key that cell holds
+REFERS = {("claims", "supersedes"): "claims",   # (table, column) -> the table whose one-column key that cell holds
+          ("claim_evidence", "claim_id"): "claims", ("claim_evidence", "evidence_id"): "evidence"}
 SNAPS = ("v1", "v2")
 REPORT_SCHEMA = "1.1"
 WHOLE = re.compile(r"[0-9]+(\.0+)?\Z")
-BY_NUMBER = "rows found by number: their ids came back changed, which C01 reports"
+BY_NUMBER = "rows found by number: their ids came back changed, which C01 reports when it can read its files"
 
 
 class Malformed(Exception):
@@ -139,7 +140,9 @@ def column_case(cand, reads, reason_changed, reason_missing="row_missing"):
     """Compare cells. `reads` is a list of (snapshot, table, column, claim ids or None for every row).
     A row not found by its key, or by its key as a number (see matched), ends as reason_missing; a cell
     that differs, as reason_changed. A cell that names another row (REFERS) must hold the id the export
-    gives that row: where the ids came back as numbers, the same number written the same way."""
+    gives that row: where the ids came back as numbers, the same number written the same way. So a link
+    whose claim id came back as 6 fails when the export's claims table still calls that claim 00006, and
+    so does a cell that names a row the export does not have."""
     files = [(snap, table) for snap, table, _, _ in reads]
     files += [(snap, REFERS[(table, column)]) for snap, table, column, _ in reads if (table, column) in REFERS]
     tables, stop = open_all(cand, files)
@@ -159,16 +162,17 @@ def column_case(cand, reads, reason_changed, reason_missing="row_missing"):
                 continue
             where = "%s %s[%s]" % (snap, table, "|".join(k))
             if k not in at:
-                missing.append(where)
+                if where not in missing:   # a case that reads several cells of a row names that row once
+                    missing.append(where)
                 continue
             by_number = by_number or at[k] != k
             want, got = row[column], rows[at[k]][column]
-            there = to.get((want,), (want,))[0]   # the id the export gives the row this cell names
-            if got == there:
-                continue
-            if there != want:
-                changed.append("%s.%s: %r no longer names its row, %s, whose id in the export is %r" % (where, column, got, want, there))
-            else:
+            if named and want:   # this cell names a row of the table `named`
+                if (want,) not in to:
+                    changed.append("%s.%s: the row it names, %s, is not in the export" % (where, column, want))
+                elif got != to[(want,)][0]:   # the id the export gives that row
+                    changed.append("%s.%s: %r no longer names its row, %s, whose id in the export is %r" % (where, column, got, want, to[(want,)][0]))
+            elif got != want:
                 changed.append("%s.%s: want %r, got %r" % (where, column, want, got))
     if missing:
         return result("fail", reason_missing, "not found by its key: " + "; ".join(missing[:6]))
@@ -243,13 +247,15 @@ def both(table, column, ids=None):
 def run(cand, diff=None, conflicts=None):
     """What each case reads is listed in README.md. A claim id that is only in v2 (00013, 00014)
     is read in v2 alone; C06 reads v2 alone; C07 and C08 read the two JSON files. C01 and C11 read
-    ids as written; every other case finds a row whose id came back as a number by that number."""
+    ids as written; every other case finds a row whose id came back as a number by that number.
+    C04 and C06 read cells that name another row, and hold each to the id the export gives that row."""
     exp = read_json(os.path.join(FIX, "expected.json"))
     r = {}
     r["C01_text_ids_keep_leading_zeros"] = id_case(cand, [(snap, t, "claim_id") for snap in SNAPS for t in ("claims", "claim_evidence")])
     r["C02_known_unknown_not_applicable_distinct"] = column_case(cand, both("claims", "value_state") + both("claims", "value", {"00002", "00003", "00014"}), "state_lost")
     r["C03_effective_and_verified_dates_separate"] = column_case(cand, both("claims", "effective_date") + both("claims", "verified_date"), "date_changed")
-    r["C04_claim_with_several_evidence_rows"] = column_case(cand, both("claim_evidence", "role", {"00006", "00013"}), "link_lost", "link_lost")
+    links = {"00006", "00013"}
+    r["C04_claim_with_several_evidence_rows"] = column_case(cand, both("claim_evidence", "role", links) + both("claim_evidence", "claim_id", links) + both("claim_evidence", "evidence_id", links), "link_lost", "link_lost")
     r["C05_quoted_text_commas_breaks_quotes_tabs_spaces"] = column_case(cand, both("evidence", "quoted_text"), "text_changed")
     r["C06_correction_keeps_superseded_record"] = column_case(cand, [("v2", "claims", "status", {"00007", "00013"}), ("v2", "claims", "supersedes", {"00013"}), ("v2", "claims", "value", {"00007"})], "history_lost", "history_lost")
     r["C07_snapshot_difference_as_expected"] = supplied(diff, exp["diff_v1_to_v2"], "no_diff_supplied", "diff_differs")

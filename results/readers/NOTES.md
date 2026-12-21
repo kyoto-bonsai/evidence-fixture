@@ -1,6 +1,6 @@
 # Eleven readers, run on 21 December 2026
 
-Each reader read the six snapshot files and wrote them out again with the same tool, through `adapters/readers_run.py`, on macOS (arm64) with Python 3.13.13. `versions.txt` holds the line each run printed. The eight Python packages were each the newest release on PyPI that day. SQLite and LibreOffice were the copies installed on the machine.
+Each reader read the six snapshot files and wrote them out again with the same tool, through `adapters/readers_run.py`, on macOS (arm64) with Python 3.13.13. `versions.txt` holds the line each run printed. The eight Python packages were each the newest release on PyPI that day. SQLite and LibreOffice were the copies installed on the machine. Each report is the checker's reading of one export. The reports were made again later that day from the same exports, after the checker began to hold a link to the id the export gives its claim: no case changed.
 
 A plain name (`report-pandas.json`) is the reader with nothing set: no option that changes how a cell is read. A name that ends in `-text` is the same reader told to keep every cell as text, and its report says so in `tool_version`. C07 and C08 are `not_evaluated` in every run: these readers keep no history, so there is no difference to compare and nothing to merge.
 
@@ -30,12 +30,12 @@ Nine readers have such an option, and with it all nine cases came back in each. 
 ## To run one again
 
 ```
-python3 adapters/readers_run.py --reader pandas --out out-pandas
+python3 adapters/readers_run.py --reader pandas --out out-pandas &&
 python3 check.py --candidate out-pandas --tool pandas \
     --tool-version "$(cut -d' ' -f2 out-pandas/reader.txt)" -o report-pandas.json
 ```
 
-The adapter installs nothing. With uv, one run with a pinned version and no install is:
+`out-pandas` must not already hold an export: the adapter replaces none, and stops with one sentence if it finds one. It installs nothing. With uv, one run with a pinned version and no install is:
 
 ```
 uv run --no-project --python 3.13 --with pandas==3.1.2 python adapters/readers_run.py --reader pandas --out out-pandas

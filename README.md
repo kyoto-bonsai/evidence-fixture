@@ -10,7 +10,7 @@ If you publish facts with sources, your data has a few cases that tools often ch
 
 ## What came back
 
-Each tool read the fixture's six CSV files and wrote them out again. Each is as it comes: no option that changes how a cell is read. A tick is a case that came back as written.
+Each tool was given the fixture's six CSV files to read and write out again. Each is as it comes: no option that changes how a cell is read. A tick is a case that came back as written.
 
 | Tool, with nothing set | C01 ids | C05 quoted text | C06 correction | C09 `NA`, `null` | C10 `007`, `1.10` | C11 every cell | Told to keep text |
 |---|---|---|---|---|---|---|---|
@@ -37,9 +37,9 @@ What the words mean:
 - **emptied** (C09): two claims have the word `NA` or `null` as their value. Both came back as empty cells.
 - **rewritten** (C10): `007` came back as `7`, `1.10` as `1.1`, and `9007199254740993` as `9.00719925474099E+015`.
 - **no** (C11): at least one cell is not as written, for the reasons in the same row.
-- **not read**: the tool could not read the tables the case needs.
+- **not read**: the tool could not read the tables the case needs. That run read two of the six tables, and wrote those two.
 
-The last column is the same tool told to keep every cell as text. A tick there means that no case failed. "already text" is a tool that reads every cell as text as it comes. "already told" is mlcroissant: it reads a data set through a description, and ours gives every column the type text.
+The last column is the same tool told to keep every cell as text. A tick there means that no case failed. "already text" is a tool that reads every cell as text as it comes. "already told" is mlcroissant: it reads a data set through a description, and ours already gives the type text to every column but the three that hold dates, so there is no second run.
 
 Most of this is no fault in the tool. A reader with nothing set guesses a type for each column, a column that runs from `00001` to `00014` looks like whole numbers, and the tool's documentation says that it guesses. The table is for the day before your ids go through one of them, and [the option that kept the text](#an-adapter-for-plain-readers) is listed for each. Two tools are a different matter. Dolt's one change is how its CSV reader treats a leading space ([below](#an-adapter-that-exists-dolt)). mlcroissant changed columns it was told are text, and that project already has a report of it and a fix under review ([below](#another-adapter-croissant)).
 
@@ -83,7 +83,7 @@ Also `fixture/edits/`, two edits of the first snapshot that change the same cell
 | C01 | Text ids keep their leading zeros | The set of `claim_id` values in `claims` and in `claim_evidence`, in both snapshots, compared both ways |
 | C02 | Known, unknown and not applicable stay three different things | `value_state` of every claim, and `value` of claims 00002 and 00003, in both snapshots; `value` of claim 00014, in v2, where it is added |
 | C03 | The date a fact took effect and the date it was checked stay two fields, unchanged | `effective_date` and `verified_date` of every claim, in both snapshots |
-| C04 | A claim keeps all of its evidence rows | The links of claim 00006 (both snapshots) and 00013 (v2 only), with their roles |
+| C04 | A claim keeps all of its evidence rows | The links of claim 00006 (both snapshots) and 00013 (v2 only): the role of each, and that each still names its claim and its evidence row by the id the export gives that row |
 | C05 | Quoted text keeps its commas, line breaks, quotation marks, tabs, and leading and trailing spaces | `quoted_text` of every evidence row, in both snapshots |
 | C06 | A correction keeps the record it replaced | In v2: `status` of claims 00007 and 00013, `supersedes` of 00013, `value` of 00007 |
 | C07 | The difference between the two snapshots is the expected one | The file given to `--diff` |
@@ -98,7 +98,7 @@ Rows are found by their key (`claim_id`, `evidence_id`, or both for a link), not
 
 One JSON object, `report_schema` 1.1. Every case ends as `pass`, `fail` or `not_evaluated`, with a reason code and a line of detail. `not_evaluated` is never counted as a pass: a case your run did not exercise is reported as not exercised.
 
-Schema 1.1 (21 December 2026) has the same shape as 1.0. What changed is how a row is found when its id came back as a number: 1.0 called the row missing in every case that reads it, and 1.1 finds it by that number. A changed id now fails C01 and C11, and the other cases report only what else changed in that row. A detail with "rows found by number" in it says the case read rows that way. C06 also checks that the cell naming the replaced claim still matches that claim's id in the export.
+Schema 1.1 (21 December 2026) has the same shape as 1.0. What changed is how a row is found when its id came back as a number: 1.0 called the row missing in every case that reads it, and 1.1 finds it by that number. A changed id now fails C01 and C11, and the other cases report only what else changed in that row. A detail with "rows found by number" in it says the case read rows that way. C04 and C06 also check that a cell naming another row still matches that row's id in the export: a link to its claim and its evidence row, and a correction to the claim it replaces.
 
 | Reason | Status | Case | Meaning |
 |---|---|---|---|
@@ -106,7 +106,7 @@ Schema 1.1 (21 December 2026) has the same shape as 1.0. What changed is how a r
 | `id_changed` | fail | C01 | The export has a claim id that the fixture does not: an id was rewritten into a new one, or a row was added. The detail lists every id not in the export and every id not in the fixture |
 | `state_lost` | fail | C02 | Known, unknown and not applicable no longer differ |
 | `date_changed` | fail | C03 | A date changed |
-| `link_lost` | fail | C04 | An evidence row of a claim went missing, or changed its role |
+| `link_lost` | fail | C04 | A link of a claim went missing or changed its role, or it no longer names its claim or its evidence row: the id in the link is not the id the export gives that row, or the export does not have the row |
 | `text_changed` | fail | C05 | Quoted text changed |
 | `history_lost` | fail | C06 | A correction lost the record it replaced, that record changed, or the cell that names it no longer matches its id in the export |
 | `diff_differs` | fail | C07 | The difference is not the expected one |
@@ -133,10 +133,10 @@ Exit status:
 
 `python3 adapters/readers_run.py --reader NAME --out DIR` reads each of the six snapshot files with one reader and writes it out again with the same tool. The names are `python-csv`, `pandas`, `pyarrow`, `polars`, `duckdb`, `sqlite`, `csvkit`, `sqlite-utils`, `datasets`, `frictionless` and `libreoffice`; `--list` prints them. A plain name is the reader with nothing set. A name that ends in `-text` (`pandas-text`) is the same reader told to keep every cell as text. `python-csv` and `sqlite` have no such form: they read text as they come.
 
-The reader's package or program must be installed for the Python that runs the adapter. The adapter installs nothing; without the reader it stops with one sentence and status 2. It stops the same way if `DIR` is the fixture's own folder. It reads temporary copies of the snapshots, and in `DIR` it writes `v1/`, `v2/` and `reader.txt`, one line that says what ran.
+The reader's package or program must be installed for the Python that runs the adapter. The adapter installs nothing; without the reader it stops with one sentence and status 2. It stops the same way if `DIR` is the fixture's own folder. It reads temporary copies of the snapshots, and in `DIR` it writes `v1/`, `v2/` and `reader.txt`, one line that says what ran. `DIR` must not already hold an export: if `reader.txt` or one of the six CSV files is there, the adapter stops with one sentence and status 2 and changes nothing, so an export is never replaced or left under another reader's name. It removes no file but the ones it wrote in the same run, and those only when that run could not finish.
 
 ```
-python3 adapters/readers_run.py --reader pandas --out out-pandas
+python3 adapters/readers_run.py --reader pandas --out out-pandas &&
 python3 check.py --candidate out-pandas --tool pandas \
     --tool-version "$(cut -d' ' -f2 out-pandas/reader.txt)" -o report-pandas.json
 ```
@@ -213,7 +213,7 @@ C07 and C08 are `not_evaluated` in both modes: the adapter writes no difference 
 - CSV has no way to say "missing" apart from an empty cell. The fixture puts the difference in a column of its own (`value_state`) for that reason.
 - The checker compares cell contents. It records, but does not fail, a file whose bytes differ only in quoting, row order or line ends.
 - A table with a key that appears twice, or a row with more or fewer cells than its header, fails every case that reads it as `table_malformed`: matching rows by key would otherwise keep one copy and drop the rest without a word.
-- An id that came back as the number it spells (`00007` as `7`) fails C01 as `id_changed` and C11 as `content_differs`. The other cases find the row by that number and fail only for what else changed in it. An id rewritten in any other way (`00007` as `A7`) is a missing row to each case that reads it: `row_missing`, or `link_lost` in C04 and `history_lost` in C06.
+- An id that came back as the number it spells (`00007` as `7`) fails C01 as `id_changed` and C11 as `content_differs`. The other cases find the row by that number and fail only for what else changed in it. One thing else is a cell that names the row: if the claims came back as `6` and a link still says `00006`, or the other way round, the link names no row and C04 fails as `link_lost`; C06 holds the correction's `supersedes` cell to the same rule. An id rewritten in any other way (`00007` as `A7`) is a missing row to each case that reads it: `row_missing`, or `link_lost` in C04 and `history_lost` in C06.
 - C01 compares sets of ids. A link moved between two claims that each still have a link afterwards leaves both sets as they were, so C01 passes; C11 reports it as `content_differs`, and C04 as `link_lost` when the link is one it reads.
 
 ## Licence

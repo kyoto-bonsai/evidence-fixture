@@ -200,11 +200,64 @@ class Fixture(unittest.TestCase):
         self.fresh()   # the ids as written and the pointer changed
         r = self.edit_lines("v2", "claims", lambda t: t.replace(",current,00007,", ",current,7,"))
         self.assertEqual(self.reasons(r), {"C06": "history_lost", "C11": "content_differs"})
-        self.assertEqual(r[c06]["detail"], "v2 claims[00013].supersedes: want '00007', got '7'")
-        self.fresh()
+        self.assertEqual(r[c06]["detail"], "v2 claims[00013].supersedes: '7' no longer names its row, 00007, whose id in the export is '00007'")
+
+    def test_a_link_must_name_its_claim_the_way_the_export_spells_it(self):
+        # The link rows are found by number, and that is not enough: a link that says 6 names no row
+        # of a claims table that still says 00006. Joined on the id, the claim has lost its evidence.
+        c04 = "C04_claim_with_several_evidence_rows"
+        r = self.edit_lines("v1", "claim_evidence", lambda t: t.replace("\n00006,", "\n6,"))
+        self.assertEqual(self.reasons(r), {"C01": "id_changed", "C04": "link_lost", "C11": "content_differs"})
+        self.assertEqual(r[c04]["detail"], "; ".join(
+            ["v1 claim_evidence[00006|%s].claim_id: '6' no longer names its row, 00006, whose id in the export is '00006'" % e
+             for c, e in check.fixture("v1", "claim_evidence")[1] if c == "00006"] + [check.BY_NUMBER]))
+        self.fresh()   # the other way round: the claims renumbered, the links as written
+        r = self.edit_lines("v1", "claims", lambda t: t.replace("\n00006,", "\n6,"))
+        self.assertEqual(self.reasons(r), {"C01": "id_changed", "C04": "link_lost", "C11": "content_differs"})
+        self.assertIn("v1 claim_evidence[00006|E-0005].claim_id: '00006' no longer names its row, 00006, whose id in the export is '6'", r[c04]["detail"])
+        self.fresh()   # both renumbered the same way: the link holds, and C01 reports the ids
+        self.edit_lines("v1", "claims", lambda t: t.replace("\n00006,", "\n6,"))
         r = self.edit_lines("v1", "claim_evidence", lambda t: t.replace("\n00006,", "\n6,"))
         self.assertEqual(self.reasons(r), {"C01": "id_changed", "C11": "content_differs"})
-        self.assertEqual(r["C04_claim_with_several_evidence_rows"], check.result("pass", "ok", check.BY_NUMBER))
+        self.assertEqual(r[c04], check.result("pass", "ok", check.BY_NUMBER))
+        self.fresh()   # the same number written two ways is not the same id
+        self.edit_lines("v1", "claims", lambda t: t.replace("\n00006,", "\n6,"))
+        r = self.edit_lines("v1", "claim_evidence", lambda t: t.replace("\n00006,", "\n6.0,"))
+        self.assertEqual(self.reasons(r)["C04"], "link_lost")
+        self.assertIn("'6.0' no longer names its row, 00006, whose id in the export is '6'", r[c04]["detail"])
+
+    def test_a_link_to_a_row_the_export_does_not_have_fails_c04(self):
+        c04 = "C04_claim_with_several_evidence_rows"
+        r = self.edit_lines("v1", "claims", lambda t: "".join(l for l in t.splitlines(keepends=True) if not l.startswith("00006,")))
+        self.assertEqual(self.reasons(r)["C04"], "link_lost")
+        self.assertIn("v1 claim_evidence[00006|E-0005].claim_id: the row it names, 00006, is not in the export", r[c04]["detail"])
+        self.fresh()
+        r = self.edit_lines("v1", "evidence", lambda t: t[:t.index("E-0005,")] + t[t.index("E-0006,"):])
+        self.assertEqual(self.reasons(r)["C04"], "link_lost")
+        self.assertEqual(r[c04]["detail"], "v1 claim_evidence[00006|E-0005].evidence_id: the row it names, E-0005, is not in the export")
+
+    def test_a_missing_link_is_named_once(self):
+        # C04 reads three cells of each link. A link that is gone is one thing to report, not three.
+        r = self.edit_lines("v2", "claim_evidence", lambda t: "".join(l for l in t.splitlines(keepends=True) if not l.startswith("00006,E-0005,")))
+        self.assertEqual(self.reasons(r)["C04"], "link_lost")
+        self.assertEqual(r["C04_claim_with_several_evidence_rows"]["detail"], "not found by its key: v2 claim_evidence[00006|E-0005]")
+
+    def test_the_fixture_names_only_rows_it_has(self):
+        # What C04 and C06 hold an export to, the fixture meets itself: every cell that names a row names one that is there.
+        for snap in check.SNAPS:
+            for (table, column), named in check.REFERS.items():
+                there = check.fixture(snap, named)[1]
+                for row in check.fixture(snap, table)[1].values():
+                    if row[column]:
+                        self.assertIn((row[column],), there, "%s %s.%s" % (snap, table, column))
+
+    def test_the_by_number_note_does_not_speak_for_c01_when_c01_could_not_run(self):
+        self.numbered()
+        os.remove(os.path.join(self.tmp, "v1", "claim_evidence.csv"))
+        r = check.run(self.tmp)
+        self.assertEqual(r["C01_text_ids_keep_leading_zeros"], check.result("not_evaluated", "file_missing", "v1/claim_evidence.csv"))
+        self.assertEqual(r["C02_known_unknown_not_applicable_distinct"], check.result("pass", "ok", check.BY_NUMBER))
+        self.assertTrue(check.BY_NUMBER.endswith("which C01 reports when it can read its files"))
 
     def numbered(self, pointer=lambda n: n):
         """Every claim id as the number it spells, in both snapshots: what a reader that guesses types writes."""
@@ -260,7 +313,7 @@ class Fixture(unittest.TestCase):
         r = self.edit_lines("v2", "claims", lambda t: t.replace("\n00007,", "\nA7,"))
         self.assertEqual(self.reasons(r), {"C01": "id_changed", "C02": "row_missing", "C03": "row_missing",
                                            "C06": "history_lost", "C11": "content_differs"})
-        self.assertEqual(r["C06_correction_keeps_superseded_record"]["detail"], "not found by its key: v2 claims[00007]; v2 claims[00007]")
+        self.assertEqual(r["C06_correction_keeps_superseded_record"]["detail"], "not found by its key: v2 claims[00007]")   # two cells of that row are read; the row is named once
 
     def test_keys_by_number(self):
         self.assertEqual([check.as_number(x) for x in ("00007", "7", "7.0", "7.00", "1.10", "7.5", "E-0007", "", " 7", "-7")],
@@ -284,7 +337,7 @@ class Fixture(unittest.TestCase):
         self.fresh()
         r = self.edit_lines("v1", "claims", lambda t: t.replace("claim_id", "retired", 1))
         self.assertEqual(set(self.reasons(r).values()), {"table_malformed"})
-        self.assertEqual(sorted(self.reasons(r)), ["C01", "C02", "C03", "C09", "C10", "C11"])
+        self.assertEqual(sorted(self.reasons(r)), ["C01", "C02", "C03", "C04", "C09", "C10", "C11"])   # C04: its links name claims
         self.assertEqual(r["C01_text_ids_keep_leading_zeros"]["detail"], "v1/claims.csv has no claim_id column")
 
     def test_a_file_that_is_not_csv_text_fails_with_a_reason(self):

@@ -6,17 +6,17 @@
       "status": "fail"
     },
     "C02_known_unknown_not_applicable_distinct": {
-      "detail": "rows found by number: their ids came back changed, which C01 reports",
+      "detail": "rows found by number: their ids came back changed, which C01 reports when it can read its files",
       "reason": "ok",
       "status": "pass"
     },
     "C03_effective_and_verified_dates_separate": {
-      "detail": "rows found by number: their ids came back changed, which C01 reports",
+      "detail": "rows found by number: their ids came back changed, which C01 reports when it can read its files",
       "reason": "ok",
       "status": "pass"
     },
     "C04_claim_with_several_evidence_rows": {
-      "detail": "rows found by number: their ids came back changed, which C01 reports",
+      "detail": "rows found by number: their ids came back changed, which C01 reports when it can read its files",
       "reason": "ok",
       "status": "pass"
     },
@@ -26,7 +26,7 @@
       "status": "pass"
     },
     "C06_correction_keeps_superseded_record": {
-      "detail": "rows found by number: their ids came back changed, which C01 reports",
+      "detail": "rows found by number: their ids came back changed, which C01 reports when it can read its files",
       "reason": "ok",
       "status": "pass"
     },
@@ -41,12 +41,12 @@
       "status": "not_evaluated"
     },
     "C09_words_that_look_like_missing_values": {
-      "detail": "rows found by number: their ids came back changed, which C01 reports",
+      "detail": "rows found by number: their ids came back changed, which C01 reports when it can read its files",
       "reason": "ok",
       "status": "pass"
     },
     "C10_numbers_that_are_text": {
-      "detail": "v1 claims[00008].value: want '007', got '7'; v1 claims[00009].value: want '1.10', got '1.1'; v1 claims[00010].value: want '9007199254740993', got '9.00719925474099E+015'; v2 claims[00008].value: want '007', got '7'; v2 claims[00009].value: want '1.10', got '1.1'; v2 claims[00010].value: want '9007199254740993', got '9.00719925474099E+015'; rows found by number: their ids came back changed, which C01 reports",
+      "detail": "v1 claims[00008].value: want '007', got '7'; v1 claims[00009].value: want '1.10', got '1.1'; v1 claims[00010].value: want '9007199254740993', got '9.00719925474099E+015'; v2 claims[00008].value: want '007', got '7'; v2 claims[00009].value: want '1.10', got '1.1'; v2 claims[00010].value: want '9007199254740993', got '9.00719925474099E+015'; rows found by number: their ids came back changed, which C01 reports when it can read its files",
       "reason": "number_reformatted",
       "status": "fail"
     },
