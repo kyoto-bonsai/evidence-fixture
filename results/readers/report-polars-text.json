@@ -1,0 +1,68 @@
+{
+  "cases": {
+    "C01_text_ids_keep_leading_zeros": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C02_known_unknown_not_applicable_distinct": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C03_effective_and_verified_dates_separate": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C04_claim_with_several_evidence_rows": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C05_quoted_text_commas_breaks_quotes_tabs_spaces": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C06_correction_keeps_superseded_record": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C07_snapshot_difference_as_expected": {
+      "detail": "",
+      "reason": "no_diff_supplied",
+      "status": "not_evaluated"
+    },
+    "C08_conflicting_edit_reported": {
+      "detail": "",
+      "reason": "no_conflict_report_supplied",
+      "status": "not_evaluated"
+    },
+    "C09_words_that_look_like_missing_values": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C10_numbers_that_are_text": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C11_whole_content_round_trip": {
+      "detail": "bytes identical",
+      "reason": "ok",
+      "status": "pass"
+    }
+  },
+  "counts": {
+    "fail": 0,
+    "not_evaluated": 2,
+    "pass": 9
+  },
+  "fixture_schema": "1.0",
+  "report_schema": "1.1",
+  "tool": "polars",
+  "tool_version": "2.2.0, every cell kept as text"
+}

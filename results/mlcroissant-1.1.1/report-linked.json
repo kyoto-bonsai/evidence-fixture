@@ -62,7 +62,7 @@
     "pass": 1
   },
   "fixture_schema": "1.0",
-  "report_schema": "1.0",
+  "report_schema": "1.1",
   "tool": "mlcroissant",
   "tool_version": "1.1.1"
 }

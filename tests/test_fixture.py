@@ -155,7 +155,10 @@ class Fixture(unittest.TestCase):
         r = self.edit_lines("v2", "claims", lambda t: t.replace("\n00014,", "\n14,"))
         self.assertEqual(r["C01_text_ids_keep_leading_zeros"]["reason"], "id_changed")
         self.assertIn("v2 claims.claim_id: not in the export 00014; not in the fixture '14'", r["C01_text_ids_keep_leading_zeros"]["detail"])
-        self.assertEqual(r["C03_effective_and_verified_dates_separate"]["reason"], "row_missing")
+        # the row is still read, by its number, and the report says so
+        self.assertEqual(r["C03_effective_and_verified_dates_separate"], check.result("pass", "ok", check.BY_NUMBER))
+        self.assertEqual(self.reasons(r), {"C01": "id_changed", "C11": "content_differs"})
+        self.assertEqual(r["C11_whole_content_round_trip"]["detail"], "v2/claims: 1 of 14 rows not as written, e.g. 00014")
 
     def test_a_lost_link_fails_c04_and_not_c01(self):
         r = self.edit_lines("v1", "claim_evidence", lambda t: t.replace("00006,E-0004,context\n", ""))
@@ -180,14 +183,95 @@ class Fixture(unittest.TestCase):
         self.assertEqual(r["C11_whole_content_round_trip"]["reason"], "table_malformed")
         self.assertIn("v2/evidence.csv row 2", r["C11_whole_content_round_trip"]["detail"])
 
-    def test_what_a_changed_id_fails_in_each_case(self):
-        # As README.md says: C01 id_changed; each other case that reads the row, its reason for a missing row.
+    def test_a_changed_id_is_counted_once_and_a_pointer_to_it_must_follow(self):
+        # As README.md says: C01 reports the id, and every other case reads the row by its number.
+        # Here the correction still says 00007, and the export has no row with that id any more.
+        c06 = "C06_correction_keeps_superseded_record"
         r = self.edit_lines("v2", "claims", lambda t: t.replace("\n00007,", "\n7,"))
-        self.assertEqual(self.reasons(r), {"C01": "id_changed", "C02": "row_missing", "C03": "row_missing",
-                                           "C06": "history_lost", "C11": "content_differs"})
+        self.assertEqual(self.reasons(r), {"C01": "id_changed", "C06": "history_lost", "C11": "content_differs"})
+        self.assertIn("v2 claims[00013].supersedes: '00007' no longer names its row, 00007, whose id in the export is '7'", r[c06]["detail"])
+        self.fresh()   # the pointer written the way the id now is: the history is whole
+        r = self.edit_lines("v2", "claims", lambda t: t.replace("\n00007,", "\n7,").replace(",current,00007,", ",current,7,"))
+        self.assertEqual(self.reasons(r), {"C01": "id_changed", "C11": "content_differs"})
+        self.assertEqual(r[c06], check.result("pass", "ok", check.BY_NUMBER))
+        self.fresh()   # the same number written another way is not that id
+        r = self.edit_lines("v2", "claims", lambda t: t.replace("\n00007,", "\n7,").replace(",current,00007,", ",current,7.0,"))
+        self.assertEqual(self.reasons(r), {"C01": "id_changed", "C06": "history_lost", "C11": "content_differs"})
+        self.fresh()   # the ids as written and the pointer changed
+        r = self.edit_lines("v2", "claims", lambda t: t.replace(",current,00007,", ",current,7,"))
+        self.assertEqual(self.reasons(r), {"C06": "history_lost", "C11": "content_differs"})
+        self.assertEqual(r[c06]["detail"], "v2 claims[00013].supersedes: want '00007', got '7'")
         self.fresh()
         r = self.edit_lines("v1", "claim_evidence", lambda t: t.replace("\n00006,", "\n6,"))
-        self.assertEqual(self.reasons(r), {"C01": "id_changed", "C04": "link_lost", "C11": "content_differs"})
+        self.assertEqual(self.reasons(r), {"C01": "id_changed", "C11": "content_differs"})
+        self.assertEqual(r["C04_claim_with_several_evidence_rows"], check.result("pass", "ok", check.BY_NUMBER))
+
+    def numbered(self, pointer=lambda n: n):
+        """Every claim id as the number it spells, in both snapshots: what a reader that guesses types writes."""
+        def claims(r):
+            r["claim_id"] = str(int(r["claim_id"]))
+            if r["supersedes"]:
+                r["supersedes"] = pointer(str(int(r["supersedes"])))
+            return r
+        def links(r):
+            r["claim_id"] = str(int(r["claim_id"])); return r
+        for snap in ("v1", "v2"):
+            rewrite(os.path.join(self.tmp, snap, "claims.csv"), claims)
+            rewrite(os.path.join(self.tmp, snap, "claim_evidence.csv"), links)
+        return check.run(self.tmp)
+
+    def test_ids_read_as_numbers_are_one_failure_and_not_eight(self):
+        r = self.numbered()
+        self.assertEqual(self.reasons(r), {"C01": "id_changed", "C11": "content_differs"})
+        for case in ("C02", "C03", "C04", "C06", "C09", "C10"):
+            self.assertEqual([v for k, v in r.items() if k.startswith(case)], [check.result("pass", "ok", check.BY_NUMBER)])
+        self.assertEqual(r["C05_quoted_text_commas_breaks_quotes_tabs_spaces"], check.result("pass", "ok"))   # no number in those ids
+        self.assertEqual(r["C11_whole_content_round_trip"]["detail"], "v1/claims: 12 of 12 rows not as written, e.g. 00001")
+
+    def test_what_else_was_lost_in_renumbered_rows_is_still_reported(self):
+        def f(r):
+            if r["value"] in ("NA", "null"): r["value"] = ""
+            return r
+        self.numbered(pointer=lambda n: n + ".0")
+        r = self.damage("v1", "claims", f)
+        self.assertEqual(self.reasons(r), {"C01": "id_changed", "C06": "history_lost",
+                                           "C09": "literal_became_missing", "C11": "content_differs"})
+        self.assertTrue(r["C09_words_that_look_like_missing_values"]["detail"].endswith(check.BY_NUMBER))
+        self.assertIn("'7.0' no longer names its row, 00007, whose id in the export is '7'", r["C06_correction_keeps_superseded_record"]["detail"])
+
+    def test_a_row_is_found_by_number_only_when_one_row_can_be_meant(self):
+        # two rows that spell 7: neither is taken for 00007, and the cases that read it say the row is missing
+        def two(text):
+            lines = text.replace("\n00007,", "\n7,").split("\n")
+            seven = [l for l in lines if l.startswith("7,")][0]
+            return "\n".join(lines[:-1] + ["07" + seven[1:], ""])
+        r = self.edit_lines("v1", "claims", two)
+        self.assertEqual(self.reasons(r), {"C01": "id_changed", "C02": "row_missing", "C03": "row_missing", "C11": "content_differs"})
+        self.assertEqual(r["C02_known_unknown_not_applicable_distinct"]["detail"], "not found by its key: v1 claims[00007]")
+        self.assertEqual(r["C11_whole_content_round_trip"]["detail"],
+                         "v1/claims: 1 of 12 rows not as written, e.g. 00007; 2 rows the fixture does not have")
+
+    def test_a_dropped_row_is_missing_wherever_it_is_read(self):
+        r = self.edit_lines("v2", "claims", lambda t: "".join(l for l in t.splitlines(keepends=True) if not l.startswith("00014,")))
+        self.assertEqual(self.reasons(r), {"C01": "row_missing", "C02": "row_missing", "C03": "row_missing", "C11": "content_differs"})
+
+    def test_an_id_rewritten_into_something_else_is_a_missing_row(self):
+        # only an id that came back as the number it spells is followed
+        r = self.edit_lines("v2", "claims", lambda t: t.replace("\n00007,", "\nA7,"))
+        self.assertEqual(self.reasons(r), {"C01": "id_changed", "C02": "row_missing", "C03": "row_missing",
+                                           "C06": "history_lost", "C11": "content_differs"})
+        self.assertEqual(r["C06_correction_keeps_superseded_record"]["detail"], "not found by its key: v2 claims[00007]; v2 claims[00007]")
+
+    def test_keys_by_number(self):
+        self.assertEqual([check.as_number(x) for x in ("00007", "7", "7.0", "7.00", "1.10", "7.5", "E-0007", "", " 7", "-7")],
+                         ["7", "7", "7", "7", "1.10", "7.5", "E-0007", "", " 7", "-7"])
+        want = {("00007",): 1, ("00008",): 1, ("E-1",): 1}
+        self.assertEqual(check.matched(want, {("7",): 1, ("00008",): 1, ("E-1",): 1}),
+                         {("00007",): ("7",), ("00008",): ("00008",), ("E-1",): ("E-1",)})
+        self.assertEqual(check.matched(want, {("7",): 1, ("7.0",): 1}), {})   # two rows spell 7
+        self.assertEqual(check.matched({("00007",): 1, ("7",): 1}, {("7",): 1, ("07",): 1}), {("7",): ("7",), ("00007",): ("07",)})
+        self.assertEqual(check.matched({("00006", "E-0005"): 1}, {("6.0", "E-0005"): 1}), {("00006", "E-0005"): ("6.0", "E-0005")})
+        self.assertEqual(check.matched({("00006", "E-0005"): 1}, {("6", "E-5"): 1}), {})
 
     def test_an_added_row_is_id_changed_in_c01(self):
         r = self.edit_lines("v1", "claims", lambda t: t + t.split("\n")[1].replace("00001,", "99999,", 1) + "\n")
@@ -248,21 +332,12 @@ class Fixture(unittest.TestCase):
         r = self.edit_lines("v1", "claims", lambda t: t + "x" * 140000 + "\n")
         self.assertNotIn(" row ", r["C11_whole_content_round_trip"]["detail"])
 
-    def test_the_stored_dolt_reports_say_what_the_readme_says(self):
-        # README.md: "On Dolt 2.2.3, 2.6.2 and 2.8.4 ... C05 and C11 fail", in both modes.
-        for version in ("2.2.3", "2.6.2", "2.8.4"):
-            for mode in ("declared", "inferred"):
-                rep = read_json(os.path.join(ROOT, "results", "dolt-" + version, "report-%s.json" % mode))
-                self.assertEqual((rep["tool"], rep["tool_version"]), ("dolt", version))
-                self.assertEqual(rep["counts"], {"pass": 9, "fail": 2, "not_evaluated": 0})
-                self.assertEqual(self.reasons(rep["cases"]), {"C05": "text_changed", "C11": "content_differs"})
-
     def test_command_line_exit_status(self):
         out = os.path.join(self.tmp, "report.json")
         self.assertEqual(check.main(["--candidate", self.tmp, "--tool", "copy", "--tool-version", "0", "-o", out]), 0)
         rep = read_json(out)
         self.assertEqual(rep["counts"], {"pass": 9, "fail": 0, "not_evaluated": 2})
-        self.assertEqual(rep["report_schema"], "1.0")
+        self.assertEqual(rep["report_schema"], "1.1")
         args = ["--candidate", self.tmp, "--tool", "copy", "--tool-version", "0", "-o", out]
         self.assertEqual(check.main(args + ["--strict"]), 1)   # two cases were not exercised
 

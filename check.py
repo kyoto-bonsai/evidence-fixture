@@ -7,16 +7,21 @@
 DIR holds v1/ and v2/, each with claims.csv, evidence.csv and claim_evidence.csv
 as the tool exported them after loading the fixture's snapshots.
 Every case ends as pass, fail or not_evaluated, with a reason code.
+Rows are found by their key. A row whose id came back as a number (00007 as 7)
+is found by that number, and C01 and C11 report the changed id.
 not_evaluated is never counted as a pass. Exit status: 0 no case failed (with
 --strict: and every case was exercised), 1 a case failed, 2 the check could not run.
 """
-import argparse, csv, hashlib, io, json, os, sys
+import argparse, csv, hashlib, io, json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIX = os.path.join(HERE, "fixture")
 TABLES = {"claims": ["claim_id"], "evidence": ["evidence_id"], "claim_evidence": ["claim_id", "evidence_id"]}   # table -> key columns
+REFERS = {("claims", "supersedes"): "claims"}   # (table, column) -> the table whose one-column key that cell holds
 SNAPS = ("v1", "v2")
-REPORT_SCHEMA = "1.0"
+REPORT_SCHEMA = "1.1"
+WHOLE = re.compile(r"[0-9]+(\.0+)?\Z")
+BY_NUMBER = "rows found by number: their ids came back changed, which C01 reports"
 
 
 class Malformed(Exception):
@@ -86,6 +91,30 @@ def result(status, reason, detail=""):
     return {"status": status, "reason": reason, "detail": detail}
 
 
+def as_number(part):
+    """A key part as the whole number it spells: 00007, 7 and 7.0 are all 7. Anything else is itself."""
+    return str(int(part.split(".")[0])) if WHOLE.match(part) else part
+
+
+def matched(want, have):
+    """{fixture key: the export's key for the same row}. A key the export has as written is that row.
+    A key it lacks is looked for by number (00007 as 7 or 7.0) among the export's keys the fixture does
+    not have, and taken only when one row on each side spells that number. C01 reports the changed id;
+    this lets every other case still read the row, so one changed id is not counted once per case."""
+    found = {k: k for k in want if k in have}
+    lost, spare = {}, {}
+    for k in want:
+        if k not in have:
+            lost.setdefault(tuple(as_number(p) for p in k), []).append(k)
+    for k in have:
+        if k not in want:
+            spare.setdefault(tuple(as_number(p) for p in k), []).append(k)
+    for number, keys in lost.items():
+        if len(keys) == 1 and len(spare.get(number, ())) == 1:
+            found[keys[0]] = spare[number][0]
+    return found
+
+
 def open_all(cand, files):
     """Read the (snapshot, table) files a case needs, in order. Returns (tables, None), or
     (None, result): table_malformed at the first malformed file, where reading stops; otherwise
@@ -108,28 +137,44 @@ def open_all(cand, files):
 
 def column_case(cand, reads, reason_changed, reason_missing="row_missing"):
     """Compare cells. `reads` is a list of (snapshot, table, column, claim ids or None for every row).
-    A row not found by its key ends as reason_missing; a cell that differs, as reason_changed."""
-    tables, stop = open_all(cand, [(snap, table) for snap, table, _, _ in reads])
+    A row not found by its key, or by its key as a number (see matched), ends as reason_missing; a cell
+    that differs, as reason_changed. A cell that names another row (REFERS) must hold the id the export
+    gives that row: where the ids came back as numbers, the same number written the same way."""
+    files = [(snap, table) for snap, table, _, _ in reads]
+    files += [(snap, REFERS[(table, column)]) for snap, table, column, _ in reads if (table, column) in REFERS]
+    tables, stop = open_all(cand, files)
     if stop:
         return stop
-    missing, changed = [], []
+    missing, changed, by_number = [], [], False
     for snap, table, column, ids in reads:
         header, rows = tables[(snap, table)]
         if column not in header:
             return result("fail", "column_missing", "%s/%s.csv has no %s column" % (snap, table, column))
-        for k, row in fixture(snap, table)[1].items():
+        want_rows = fixture(snap, table)[1]
+        at = matched(want_rows, rows)
+        named = REFERS.get((table, column))
+        to = matched(fixture(snap, named)[1], tables[(snap, named)][1]) if named else {}
+        for k, row in want_rows.items():
             if ids is not None and k[0] not in ids:
                 continue
             where = "%s %s[%s]" % (snap, table, "|".join(k))
-            if k not in rows:
+            if k not in at:
                 missing.append(where)
-            elif rows[k][column] != row[column]:
-                changed.append("%s.%s: want %r, got %r" % (where, column, row[column], rows[k][column]))
+                continue
+            by_number = by_number or at[k] != k
+            want, got = row[column], rows[at[k]][column]
+            there = to.get((want,), (want,))[0]   # the id the export gives the row this cell names
+            if got == there:
+                continue
+            if there != want:
+                changed.append("%s.%s: %r no longer names its row, %s, whose id in the export is %r" % (where, column, got, want, there))
+            else:
+                changed.append("%s.%s: want %r, got %r" % (where, column, want, got))
     if missing:
         return result("fail", reason_missing, "not found by its key: " + "; ".join(missing[:6]))
     if changed:
-        return result("fail", reason_changed, "; ".join(changed[:6]))
-    return result("pass", "ok")
+        return result("fail", reason_changed, "; ".join(changed[:6] + ([BY_NUMBER] if by_number else [])))
+    return result("pass", "ok", BY_NUMBER if by_number else "")
 
 
 def id_case(cand, reads):
@@ -171,8 +216,12 @@ def whole_content(cand):
             if hw != hg:
                 return result("fail", "header_differs", "%s/%s: %r" % (snap, table, hg))
             if want != rows:
-                diff = sorted("|".join(k) for k in set(want) | set(rows) if want.get(k) != rows.get(k))
-                return result("fail", "content_differs", "%s/%s: %d rows differ, e.g. %s" % (snap, table, len(diff), diff[0]))
+                at = matched(want, rows)   # a row whose id came back as a number is one row that differs, not two
+                differ = sorted("|".join(k) for k in want if at.get(k) != k or want[k] != rows[k])
+                extra = len(rows) - len(at)
+                notes = ["%d of %d rows not as written, e.g. %s" % (len(differ), len(want), differ[0])] if differ else []
+                notes += ["%d %s the fixture does not have" % (extra, "row" if extra == 1 else "rows")] if extra else []
+                return result("fail", "content_differs", "%s/%s: %s" % (snap, table, "; ".join(notes)))
             if sha256_of(os.path.join(cand, snap, table + ".csv")) != expected["%s/%s.csv" % (snap, table)]:
                 byte_same = False
     return result("pass", "ok", "bytes identical" if byte_same else "content equal; bytes differ (quoting, order or line ends)")
@@ -193,7 +242,8 @@ def both(table, column, ids=None):
 
 def run(cand, diff=None, conflicts=None):
     """What each case reads is listed in README.md. A claim id that is only in v2 (00013, 00014)
-    is read in v2 alone; C06 reads v2 alone; C07 and C08 read the two JSON files."""
+    is read in v2 alone; C06 reads v2 alone; C07 and C08 read the two JSON files. C01 and C11 read
+    ids as written; every other case finds a row whose id came back as a number by that number."""
     exp = read_json(os.path.join(FIX, "expected.json"))
     r = {}
     r["C01_text_ids_keep_leading_zeros"] = id_case(cand, [(snap, t, "claim_id") for snap in SNAPS for t in ("claims", "claim_evidence")])

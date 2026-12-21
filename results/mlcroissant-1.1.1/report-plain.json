@@ -6,19 +6,19 @@
       "status": "fail"
     },
     "C02_known_unknown_not_applicable_distinct": {
-      "detail": "not found by its key: v1 claims[00001]; v1 claims[00002]; v1 claims[00003]; v1 claims[00004]; v1 claims[00005]; v1 claims[00006]",
-      "reason": "row_missing",
-      "status": "fail"
+      "detail": "rows found by number: their ids came back changed, which C01 reports",
+      "reason": "ok",
+      "status": "pass"
     },
     "C03_effective_and_verified_dates_separate": {
-      "detail": "not found by its key: v1 claims[00001]; v1 claims[00002]; v1 claims[00003]; v1 claims[00004]; v1 claims[00005]; v1 claims[00006]",
-      "reason": "row_missing",
-      "status": "fail"
+      "detail": "rows found by number: their ids came back changed, which C01 reports",
+      "reason": "ok",
+      "status": "pass"
     },
     "C04_claim_with_several_evidence_rows": {
-      "detail": "not found by its key: v1 claim_evidence[00006|E-0005]; v1 claim_evidence[00006|E-0003]; v1 claim_evidence[00006|E-0004]; v2 claim_evidence[00006|E-0005]; v2 claim_evidence[00006|E-0003]; v2 claim_evidence[00013|E-0011]",
-      "reason": "link_lost",
-      "status": "fail"
+      "detail": "rows found by number: their ids came back changed, which C01 reports",
+      "reason": "ok",
+      "status": "pass"
     },
     "C05_quoted_text_commas_breaks_quotes_tabs_spaces": {
       "detail": "",
@@ -26,7 +26,7 @@
       "status": "pass"
     },
     "C06_correction_keeps_superseded_record": {
-      "detail": "not found by its key: v2 claims[00007]; v2 claims[00013]; v2 claims[00013]; v2 claims[00007]",
+      "detail": "v2 claims[00013].supersedes: '7.0' no longer names its row, 00007, whose id in the export is '7'; rows found by number: their ids came back changed, which C01 reports",
       "reason": "history_lost",
       "status": "fail"
     },
@@ -41,28 +41,28 @@
       "status": "not_evaluated"
     },
     "C09_words_that_look_like_missing_values": {
-      "detail": "not found by its key: v1 claims[00011]; v1 claims[00012]; v2 claims[00011]; v2 claims[00012]",
-      "reason": "row_missing",
+      "detail": "v1 claims[00011].value: want 'NA', got ''; v1 claims[00012].value: want 'null', got ''; v2 claims[00011].value: want 'NA', got ''; v2 claims[00012].value: want 'null', got ''; rows found by number: their ids came back changed, which C01 reports",
+      "reason": "literal_became_missing",
       "status": "fail"
     },
     "C10_numbers_that_are_text": {
-      "detail": "not found by its key: v1 claims[00008]; v1 claims[00009]; v1 claims[00010]; v2 claims[00008]; v2 claims[00009]; v2 claims[00010]",
-      "reason": "row_missing",
-      "status": "fail"
+      "detail": "rows found by number: their ids came back changed, which C01 reports",
+      "reason": "ok",
+      "status": "pass"
     },
     "C11_whole_content_round_trip": {
-      "detail": "v1/claims: 24 rows differ, e.g. 00001",
+      "detail": "v1/claims: 12 of 12 rows not as written, e.g. 00001",
       "reason": "content_differs",
       "status": "fail"
     }
   },
   "counts": {
-    "fail": 8,
+    "fail": 4,
     "not_evaluated": 2,
-    "pass": 1
+    "pass": 5
   },
   "fixture_schema": "1.0",
-  "report_schema": "1.0",
+  "report_schema": "1.1",
   "tool": "mlcroissant",
   "tool_version": "1.1.1"
 }

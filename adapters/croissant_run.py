@@ -89,11 +89,6 @@ def main():
     ap.add_argument("--mode", choices=["plain", "linked"], required=True)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
-    try:
-        import mlcroissant
-    except ImportError:
-        sys.stderr.write("croissant_run.py: mlcroissant is not installed for this Python; see https://pypi.org/project/mlcroissant/\n")
-        return 2
     out, unreadable, columns = os.path.abspath(a.out), {}, {}
     for snap in SNAPS:   # before anything is written or removed
         for table in KEYS:
@@ -103,6 +98,11 @@ def main():
                 return 2
             with open(source, newline="", encoding="utf-8") as f:
                 columns[table] = next(csv.reader(f))
+    try:
+        import mlcroissant
+    except ImportError:
+        sys.stderr.write("croissant_run.py: mlcroissant is not installed for this Python; see https://pypi.org/project/mlcroissant/\n")
+        return 2
     description = json.dumps(describe(a.mode), indent=2) + "\n"
     tmp = tempfile.mkdtemp(prefix="fixture-croissant-")
     try:

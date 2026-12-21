@@ -51,7 +51,7 @@
       "status": "pass"
     },
     "C11_whole_content_round_trip": {
-      "detail": "v1/evidence: 1 rows differ, e.g. E-0008",
+      "detail": "v1/evidence: 1 of 10 rows not as written, e.g. E-0008",
       "reason": "content_differs",
       "status": "fail"
     }
@@ -62,7 +62,7 @@
     "pass": 9
   },
   "fixture_schema": "1.0",
-  "report_schema": "1.0",
+  "report_schema": "1.1",
   "tool": "dolt",
   "tool_version": "2.2.3"
 }

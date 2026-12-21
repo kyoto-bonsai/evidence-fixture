@@ -2,14 +2,18 @@
 
 mlcroissant 1.1.1 was the newest release on the day of the run (published 5 October 2026). The run was on macOS (arm64) with Python 3.13.13 and pandas 3.1.2, with `adapters/croissant_run.py`, once per mode. The description is Croissant 1.1. It loads with one warning, that `version` is recommended: the fixture has no version number.
 
-## `plain`: 1 case passes, 8 fail, 2 are not evaluated
+Run again on 21 December 2026, when the checker was changed to find a row whose id came back as a number by that number. 1.1.1 was still the newest release. The description files came out the same, byte for byte, and the stored reports are from that run.
 
-The eight failures have two causes.
+## `plain`: 5 cases pass, 4 fail, 2 are not evaluated
 
-1. **Ids are read as numbers.** Every `claim_id` loses its zeros (`00001` comes back as `1`), and claim 00013's `supersedes` comes back as `7.0` where the file has `00007`. The description gives both columns the type text. The checker finds rows by their id, so C01, C02, C03, C04, C06, C09, C10 and C11 all fail from this alone. Another user reported it, with a fix: [issue 1068](https://github.com/mlcommons/croissant/issues/1068) and [pull request 1069](https://github.com/mlcommons/croissant/pull/1069), approved and still open on the day of the run.
-2. **The words `NA` and `null` come back empty** (claims 00011 and 00012, both snapshots). The report shows C09 as `row_missing` because of the first cause. To see the second, open the exported `claims.csv`: rows `11` and `12` are `known` with nothing in `value`.
+The four failures have two causes.
 
-Every other cell came back as it went in. With the zeros of `claim_id` put back by hand in the export, only three cases fail: C06 (the `7.0`), C09 (`NA` and `null`) and C11 (both). C05 passes as it is: every quoted passage is whole.
+1. **Ids are read as numbers.** Every `claim_id` loses its zeros (`00001` comes back as `1`): that is C01. Claim 00013's `supersedes` comes back as `7.0` where the file has `00007`, and the claim it names comes back with the id `7`, so the correction no longer names its row: that is C06. The description gives both columns the type text. Another user reported it, with a fix: [issue 1068](https://github.com/mlcommons/croissant/issues/1068) and [pull request 1069](https://github.com/mlcommons/croissant/pull/1069), approved and still open on 21 December 2026.
+2. **The words `NA` and `null` come back empty** (claims 00011 and 00012, both snapshots): that is C09.
+
+C11 fails from both causes. Every other cell came back as it went in: the checker finds each claim by the number its id became, and C02, C03, C04 and C10 pass on what it reads there. C05 passes: every quoted passage is whole.
+
+The report of the first run showed eight failures. Until 21 December the checker called a row with a changed id missing in every case that reads it.
 
 ## `linked`: 1 case passes, 10 are not evaluated (8 for a table that could not be read, and C07 and C08)
 
@@ -27,3 +31,5 @@ That comment gives a way round, a second record set that holds only the ids. It 
 | 1.1.0 | The same | The same |
 | The project's main branch at 4a987a4 | The same | The same |
 | Pull request 1069 at 7302281 | The ids come back whole. Only C09 and C11 fail, both from `NA` and `null` | The same |
+
+`plain` with pull request 1069 was run again on 21 December 2026 with the changed checker: the same two cases fail, and no other.

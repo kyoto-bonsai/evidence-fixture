@@ -1,0 +1,68 @@
+{
+  "cases": {
+    "C01_text_ids_keep_leading_zeros": {
+      "detail": "v1 claims.claim_id: not in the export 00001, 00002, 00003, 00004, 00005, 00006, 00007, 00008, 00009, 00010, 00011, 00012; not in the fixture '1', '10', '11', '12', '2', '3', '4', '5', '6', '7', '8', '9'; v1 claim_evidence.claim_id: not in the export 00001, 00004, 00005, 00006, 00007, 00008, 00009, 00010, 00011, 00012; not in the fixture '1', '10', '11', '12', '4', '5', '6', '7', '8', '9'; v2 claims.claim_id: not in the export 00001, 00002, 00003, 00004, 00005, 00006, 00007, 00008, 00009, 00010, 00011, 00012, 00013, 00014; not in the fixture '1', '10', '11', '12', '13', '14', '2', '3', '4', '5', '6', '7', '8', '9'; v2 claim_evidence.claim_id: not in the export 00001, 00004, 00005, 00006, 00007, 00008, 00009, 00010, 00011, 00012, 00013; not in the fixture '1', '10', '11', '12', '13', '4', '5', '6', '7', '8', '9'",
+      "reason": "id_changed",
+      "status": "fail"
+    },
+    "C02_known_unknown_not_applicable_distinct": {
+      "detail": "rows found by number: their ids came back changed, which C01 reports",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C03_effective_and_verified_dates_separate": {
+      "detail": "rows found by number: their ids came back changed, which C01 reports",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C04_claim_with_several_evidence_rows": {
+      "detail": "rows found by number: their ids came back changed, which C01 reports",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C05_quoted_text_commas_breaks_quotes_tabs_spaces": {
+      "detail": "",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C06_correction_keeps_superseded_record": {
+      "detail": "rows found by number: their ids came back changed, which C01 reports",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C07_snapshot_difference_as_expected": {
+      "detail": "",
+      "reason": "no_diff_supplied",
+      "status": "not_evaluated"
+    },
+    "C08_conflicting_edit_reported": {
+      "detail": "",
+      "reason": "no_conflict_report_supplied",
+      "status": "not_evaluated"
+    },
+    "C09_words_that_look_like_missing_values": {
+      "detail": "rows found by number: their ids came back changed, which C01 reports",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C10_numbers_that_are_text": {
+      "detail": "rows found by number: their ids came back changed, which C01 reports",
+      "reason": "ok",
+      "status": "pass"
+    },
+    "C11_whole_content_round_trip": {
+      "detail": "v1/claims: 12 of 12 rows not as written, e.g. 00001",
+      "reason": "content_differs",
+      "status": "fail"
+    }
+  },
+  "counts": {
+    "fail": 2,
+    "not_evaluated": 2,
+    "pass": 7
+  },
+  "fixture_schema": "1.0",
+  "report_schema": "1.1",
+  "tool": "frictionless",
+  "tool_version": "5.21.0"
+}
