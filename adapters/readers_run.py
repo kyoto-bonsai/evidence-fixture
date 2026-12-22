@@ -13,6 +13,8 @@ or one of the six CSV files is there, it stops with one sentence and status 2 an
 It reads all six files before it writes any, and it makes each file only where nothing is. It has
 no step that replaces or removes a file in DIR. reader.txt is the last file it makes: a run that is
 stopped before it has finished leaves the files it had made, the last of them possibly cut short.
+A run that stops while it writes, and that leaves a file in DIR or met one there that it did not make,
+ends its sentence with "retry with a new --out folder": the next run in DIR would be refused.
 """
 import argparse, csv, os, platform, shutil, subprocess, sys, tempfile
 from importlib import metadata
@@ -261,6 +263,8 @@ def main(argv=None):
                 "; %s is there and may be cut short" % name if there and not theirs else "")
         else:
             left = "this run wrote no file"
+        if made or there:   # one of the seven files is in DIR now, so the next run there would be refused
+            left += "; retry with a new --out folder"
         if theirs:
             sys.stderr.write("readers_run.py: --out %s: %s was put there after this run began and was not replaced; %s\n" % (a.out, name, left))
             return 2

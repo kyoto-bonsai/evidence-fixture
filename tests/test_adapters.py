@@ -192,17 +192,20 @@ class Adapters(unittest.TestCase):
         self.assertEqual((status, err, seen, found), (0, "", [1, 2, 3, 4, 5, 6], [False]))
         self.assertEqual(len([k for k, v in self.tree(out).items() if v is not None]), 7)
 
-    @staticmethod
-    def left(made, cut=None):
-        """How a run that could not finish ends its sentence: what it leaves in the folder."""
+    AGAIN = "; retry with a new --out folder"
+
+    @classmethod
+    def left(cls, made, cut=None, theirs=False):
+        """How a run that could not finish ends its sentence: what it leaves in the folder, and, when one
+        of the seven files is in the folder (its own or, with THEIRS, another run's), what to do next."""
         if not made and not cut:
-            return "this run wrote no file"
-        return "%s and removed nothing%s" % (
+            return "this run wrote no file" + (cls.AGAIN if theirs else "")
+        return "%s and removed nothing%s%s" % (
             "this run left the %d of its 7 files it had finished (%s)" % (len(made), ", ".join(made)) if made else "this run finished none of its 7 files",
-            "; %s is there and may be cut short" % cut if cut else "")
+            "; %s is there and may be cut short" % cut if cut else "", cls.AGAIN)
 
     def appeared(self, out, name, made):
-        return "readers_run.py: --out %s: %s was put there after this run began and was not replaced; %s\n" % (out, name, self.left(made))
+        return "readers_run.py: --out %s: %s was put there after this run began and was not replaced; %s\n" % (out, name, self.left(made, theirs=True))
 
     def test_two_runs_at_once_in_one_folder(self):
         # While one run is still reading, another finishes a whole export in the same folder.
@@ -300,6 +303,9 @@ class Adapters(unittest.TestCase):
                 if "reader.txt" in want:
                     self.assertEqual(sorted(want), sorted(self.NAMES))
                     self.assertTrue(all(want[k] == self.whole(k) for k in self.NAMES[:6]))
+                # The sentence says to retry with a new folder exactly when the stopped run left a file, which is when the next run there is refused.
+                self.assertEqual(err.getvalue().endswith(self.AGAIN + "\n"), bool(want), (name, moment))
+                self.assertEqual(err.getvalue().count("\n"), 1, (name, moment))
                 # The next run is told the folder holds an export, and changes nothing. A folder the stopped run made no file in is free.
                 status, _, said = self.run_reader("--reader", "python-csv", "--out", out)
                 if want:
