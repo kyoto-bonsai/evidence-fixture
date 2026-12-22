@@ -216,6 +216,12 @@ C07 and C08 are `not_evaluated` in both modes: the adapter writes no difference 
 - An id that came back as the number it spells (`00007` as `7`) fails C01 as `id_changed` and C11 as `content_differs`. The other cases find the row by that number and fail only for what else changed in it. One thing else is a cell that names the row: if the claims came back as `6` and a link still says `00006`, or the other way round, the link names no row and C04 fails as `link_lost`; C06 holds the correction's `supersedes` cell to the same rule. An id rewritten in any other way (`00007` as `A7`) is a missing row to each case that reads it: `row_missing`, or `link_lost` in C04 and `history_lost` in C06.
 - C01 compares sets of ids. A link moved between two claims that each still have a link afterwards leaves both sets as they were, so C01 passes; C11 reports it as `content_differs`, and C04 as `link_lost` when the link is one it reads.
 
+## Cite
+
+Andrew Steven Pierce. evidence-fixture, version 0.1.0. Private Pierce, 22 December 2026. https://github.com/kyoto-bonsai/evidence-fixture
+
+Created by [Andrew Steven Pierce](https://privatepierce.com/about/andrew-pierce/). Published by Private Pierce.
+
 ## Licence
 
 MIT. See `LICENSE`.
