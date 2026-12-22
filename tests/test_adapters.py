@@ -1,6 +1,7 @@
 """The adapters, as far as they run with Python alone. Run with: python3 -m unittest discover -s tests"""
 import hashlib, io, json, os, shutil, subprocess, sys, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -148,32 +149,141 @@ class Adapters(unittest.TestCase):
         self.assertEqual(len(after) - len(before), 1 + 6 + 1)   # v2, six tables, reader.txt
         self.assertEqual(sorted(k[:3] for k, v in check.run(self.tmp).items() if v["status"] != "pass"), ["C07", "C08"])
 
+    @staticmethod
+    def copies(seen=None, at=None, then=None):
+        """A reader that copies each file. It notes what it is given, and at call number AT it first calls THEN."""
+        def reader(text):
+            calls = []
+            def go(src, dst):
+                calls.append(src)
+                if seen is not None:
+                    seen.append(len(calls))
+                if len(calls) == at:
+                    then()
+                shutil.copyfile(src, dst)
+            return "copies 0", go
+        return reader
+
     def test_a_run_that_cannot_finish_leaves_the_folder_as_it_found_it(self):
-        def stops_at(n, error):
-            def reader(text):
-                calls = []
-                def go(src, dst):
-                    calls.append(src)
-                    if len(calls) == n:
-                        raise error
-                    shutil.copyfile(src, dst)
-                return "broken 0", go
-            return reader
-        os.mkdir(os.path.join(self.tmp, "v2"))   # a folder that was there before the run stays; one the run made goes
+        def stop(error):
+            def then():
+                raise error
+            return then
+        os.mkdir(os.path.join(self.tmp, "v2"))
         with open(os.path.join(self.tmp, "notes.txt"), "w", encoding="utf-8") as f:
             f.write("not this adapter's\n")
         before, here = self.tree(), os.getcwd()
         for n in (1, 3, 6):   # the first table, a later one in v1, the last one in v2
-            with self.assertRaises(SystemExit):
-                self.with_reader("broken", stops_at(n, SystemExit("readers_run.py: stopped for this test")), "--out", self.tmp)
-            self.assertEqual((os.getcwd(), self.tree()), (here, before), n)
-        status, out, err = self.with_reader("broken", stops_at(4, ImportError("no module named for this test")), "--out", self.tmp)
+            for error in (SystemExit("readers_run.py: stopped for this test"), KeyboardInterrupt()):
+                with self.assertRaises(type(error)):
+                    self.with_reader("broken", self.copies(at=n, then=stop(error)), "--out", self.tmp)
+                self.assertEqual((os.getcwd(), self.tree()), (here, before), n)
+        status, out, err = self.with_reader("broken", self.copies(at=4, then=stop(ImportError("no module named for this test"))), "--out", self.tmp)
         self.assertEqual((status, out, err), (2, "", "readers_run.py: broken cannot run: no module named for this test\n"))
         self.assertEqual((os.getcwd(), self.tree()), (here, before))
-        new = os.path.join(self.tmp, "not", "there", "yet")   # folders the run had to make
+        new = os.path.join(self.tmp, "not", "there", "yet")   # no folder is made for a run that does not finish reading
         with self.assertRaises(SystemExit):
-            self.with_reader("broken", stops_at(5, SystemExit("readers_run.py: stopped for this test")), "--out", new)
+            self.with_reader("broken", self.copies(at=5, then=stop(SystemExit("readers_run.py: stopped for this test"))), "--out", new)
         self.assertEqual(self.tree(), before)
+
+    def test_nothing_is_written_until_all_six_files_are_read(self):
+        out, seen, found = os.path.join(self.tmp, "new"), [], []
+        status, _, err = self.with_reader("copies", self.copies(seen, at=6, then=lambda: found.append(os.path.lexists(out))), "--out", out)
+        self.assertEqual((status, err, seen, found), (0, "", [1, 2, 3, 4, 5, 6], [False]))
+        self.assertEqual(len([k for k, v in self.tree(out).items() if v is not None]), 7)
+
+    def appeared(self, out, name, made):
+        left = ("this run left the %d of its 7 files it had written (%s) and removed nothing" % (len(made), ", ".join(made))) if made else "this run wrote no file"
+        return "readers_run.py: --out %s: %s was put there after this run began and was not replaced; %s\n" % (out, name, left)
+
+    def test_two_runs_at_once_in_one_folder(self):
+        # While one run is still reading, another finishes a whole export in the same folder.
+        # The run that comes second to the folder writes nothing, and the finished export stays as it is.
+        other = []
+        def a_whole_run():
+            other.append(self.run_reader("--reader", "python-csv", "--out", self.tmp))
+            other.append(self.tree())
+        here = os.getcwd()
+        got = self.with_reader("slow", self.copies(at=6, then=a_whole_run), "--out", self.tmp)
+        self.assertEqual((other[0][0], other[0][2]), (0, ""))
+        self.assertEqual(len([k for k, v in other[1].items() if v is not None]), 7)
+        self.assertEqual(got, (2, "", self.appeared(self.tmp, os.path.join("v1", "claims.csv"), [])))
+        self.assertEqual((os.getcwd(), self.tree()), (here, other[1]))
+        with open(os.path.join(self.tmp, "reader.txt"), encoding="utf-8") as f:
+            self.assertTrue(f.read().startswith("Python csv module (Python "))
+
+    def test_a_file_that_appears_while_a_run_reads_is_never_replaced(self):
+        # Somebody else's file turns up after the first look at the folder. It stays as it is. So do the
+        # files this run had made before it met it: the adapter has no step that removes a file.
+        names = [os.path.join(snap, table + ".csv") for snap in ("v1", "v2") for table in ("claims", "evidence", "claim_evidence")] + ["reader.txt"]
+        for n, name in enumerate(names):
+            out = os.path.join(self.tmp, "run%d" % n)
+            def plant():
+                os.makedirs(os.path.dirname(os.path.join(out, name)), exist_ok=True)
+                with open(os.path.join(out, name), "w", encoding="utf-8") as f:
+                    f.write("somebody else's\n")
+            got = self.with_reader("slow", self.copies(at=6, then=plant), "--out", out)
+            self.assertEqual(got, (2, "", self.appeared(out, name, names[:n])), name)
+            tree = self.tree(out)
+            self.assertEqual(tree[name], b"somebody else's\n".replace(b"\n", os.linesep.encode()), name)
+            self.assertEqual(sorted(k for k, v in tree.items() if v is not None), sorted(names[:n + 1]), name)
+            for made in names[:n]:   # what the run did write is the fixture's own bytes
+                with open(os.path.join(SNAPSHOTS, made), "rb") as f:
+                    self.assertEqual(tree[made], f.read(), made)
+
+    def test_a_run_stopped_while_it_writes_removes_nothing(self):
+        out, real, calls = os.path.join(self.tmp, "new"), os.makedirs, []
+        def makedirs(path, **more):
+            calls.append(path)
+            if calls.count(os.path.join(out, "v2")) == 2:   # asked for v2 a second time: the fifth file, v2/evidence.csv
+                raise KeyboardInterrupt()
+            return real(path, **more)
+        err = io.StringIO()
+        readers_run.READERS["copies"] = self.copies()
+        try:
+            with mock.patch.object(readers_run.os, "makedirs", makedirs), redirect_stderr(err), self.assertRaises(KeyboardInterrupt):
+                readers_run.main(["--reader", "copies", "--out", out])
+        finally:
+            del readers_run.READERS["copies"]
+        made = [os.path.join("v1", "claims.csv"), os.path.join("v1", "evidence.csv"), os.path.join("v1", "claim_evidence.csv"), os.path.join("v2", "claims.csv")]
+        self.assertEqual(sorted(k for k, v in self.tree(out).items() if v is not None), sorted(made))
+        self.assertEqual(err.getvalue(), "readers_run.py: --out %s: stopped while writing; this run left the 4 of its 7 files it had written (%s) and removed nothing\n" % (out, ", ".join(made)))
+        # The next run is told the folder holds an export, and changes nothing.
+        before = self.tree(out)
+        status, _, err = self.run_reader("--reader", "python-csv", "--out", out)
+        self.assertEqual((status, self.tree(out)), (2, before))
+        self.assertIn("already holds an export (%s and 3 more); nothing was changed" % made[0], err)
+
+    def test_a_folder_that_cannot_be_written_stops_with_one_sentence(self):
+        out = os.path.join(self.tmp, "new")
+        def makedirs(path, **more):
+            raise PermissionError(13, "Permission denied")
+        with mock.patch.object(readers_run.os, "makedirs", makedirs):
+            got = self.with_reader("copies", self.copies(), "--out", out)
+        self.assertEqual(got, (2, "", "readers_run.py: --out %s: could not write %s (Permission denied); this run wrote no file\n" % (out, os.path.join("v1", "claims.csv"))))
+        self.assertFalse(os.path.lexists(out))
+
+    def test_v1_and_v2_must_be_two_folders(self):
+        os.mkdir(os.path.join(self.tmp, "v1"))
+        try:
+            os.symlink("v1", os.path.join(self.tmp, "v2"), target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("this system does not let the test make a link to a folder")
+        before = self.tree()
+        self.assertEqual(self.run_reader("--reader", "python-csv", "--out", self.tmp),
+                         (2, "", "readers_run.py: --out %s: v1 and v2 there are one folder; nothing was changed\n" % self.tmp))
+        self.assertEqual(self.tree(), before)
+
+    def test_the_adapter_has_no_step_that_removes_or_replaces_a_file(self):
+        with open(os.path.join(ROOT, "adapters", "readers_run.py"), encoding="utf-8") as f:
+            source = f.read()
+        for call in ("os.remove", "os.unlink", "os.rmdir", "os.removedirs", "os.replace", "os.rename", "os.truncate"):
+            self.assertNotIn(call, source)
+        self.assertEqual(source.count("rmtree("), 1)       # its own temporary folder, made by mkdtemp
+        self.assertEqual(source.count('"xb"'), 1)          # the one place a file is made in the folder
+        main = source[source.index("def main("):]
+        for way in ('"w"', '"wb"', '"a"', '"r+', "copyfile(dst", "shutil.move", "shutil.copy("):
+            self.assertNotIn(way, main[main.index("made = []"):], way)
 
     def test_an_out_that_is_not_a_folder_is_refused(self):
         note = os.path.join(self.tmp, "note.txt")

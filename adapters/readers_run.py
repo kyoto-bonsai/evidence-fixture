@@ -9,8 +9,10 @@ in -text is the same reader told to keep every cell as text. Each of the six sna
 and written on its own. Writes DIR/v1, DIR/v2 and DIR/reader.txt (one line: what ran, with versions).
 Works on temporary copies of the snapshots. Installs nothing: when a reader's package or program is
 missing it stops with one sentence and status 2. DIR must not already hold an export: when reader.txt
-or one of the six CSV files is there, it stops with one sentence and status 2 and changes nothing. It
-removes no file but the ones it wrote in the same run, and those only when that run could not finish.
+or one of the six CSV files is there, it stops with one sentence and status 2 and changes nothing.
+It reads all six files before it writes any, and it creates each file only where nothing is. It has
+no step that replaces or removes a file in DIR, so a run that is stopped while it writes leaves the
+files it had written.
 """
 import argparse, csv, os, platform, shutil, subprocess, sys, tempfile
 from importlib import metadata
@@ -190,18 +192,20 @@ def main(argv=None):
             if os.path.exists(path) and os.path.samefile(path, source):
                 sys.stderr.write("readers_run.py: --out %s holds the fixture's own files; choose another folder\n" % a.out)
                 return 2
-    # This script writes only into a folder that holds no export, and removes nothing it did not write in
-    # this run. So an export already in DIR is never replaced, relabelled or lost, whoever made it.
-    new_folders, nearest = [], out
-    while not os.path.lexists(nearest) and os.path.dirname(nearest) != nearest:   # the folders this run would have to make
-        new_folders.insert(0, nearest)
+    # Nothing in DIR is ever replaced or removed. The six files are read first, in temporary folders.
+    # Only then is each file made in DIR, and only where nothing is: a file another run put there in
+    # the meantime stops this run, and what this run had written by then stays.
+    nearest = out
+    while not os.path.lexists(nearest) and os.path.dirname(nearest) != nearest:
         nearest = os.path.dirname(nearest)
-    for path in [nearest] + [os.path.join(out, snap) for snap in SNAPS]:
+    folders = [os.path.join(out, snap) for snap in SNAPS]
+    for path in [nearest] + folders:
         if os.path.lexists(path) and not os.path.isdir(path):
             sys.stderr.write("readers_run.py: --out %s: %s is not a folder; nothing was changed\n" % (a.out, path))
             return 2
-        if path != nearest and not os.path.isdir(path):
-            new_folders.append(path)
+    if all(os.path.isdir(path) for path in folders) and os.path.samefile(*folders):
+        sys.stderr.write("readers_run.py: --out %s: %s and %s there are one folder; nothing was changed\n" % ((a.out,) + SNAPS))
+        return 2
     files = [os.path.join(out, snap, table + ".csv") for snap in SNAPS for table in TABLES] + [os.path.join(out, "reader.txt")]
     held = [os.path.relpath(path, out) for path in files if os.path.lexists(path)]
     if held:
@@ -215,49 +219,54 @@ def main(argv=None):
         sys.stderr.write("readers_run.py: %s cannot run: %s\n" % (a.reader, e))
         return 2
     here = os.getcwd()
-    written = []
-
-    def take_back():   # a run that cannot finish leaves DIR as it found it
-        for path in written:
-            if os.path.lexists(path):
-                os.remove(path)
-        for path in reversed(new_folders):
-            try:
-                os.rmdir(path)
-            except OSError:
-                pass
-
+    read = []   # what the reader gave back for each of the six files, as bytes
     try:
         for snap in SNAPS:
-            os.makedirs(os.path.join(out, snap), exist_ok=True)
             for table in TABLES:
-                path = os.path.join(out, snap, table + ".csv")
                 tmp = tempfile.mkdtemp(prefix="fixture-reader-")
                 try:
                     src, dst = os.path.join(tmp, "in.csv"), os.path.join(tmp, "out.csv")
                     shutil.copyfile(os.path.join(ROOT, "fixture", "snapshots", snap, table + ".csv"), src)
                     os.chdir(tmp)
                     go(src, dst)
-                    os.chdir(here)
-                    written.append(path)
-                    shutil.copyfile(dst, path)
+                    with open(dst, "rb") as f:
+                        read.append(f.read())
                 finally:
                     os.chdir(here)
-                    shutil.rmtree(tmp, ignore_errors=True)
-        line = "%s%s (Python %s)" % (version, ", every cell kept as text" if text else "", platform.python_version())
-        written.append(files[-1])
-        with open(files[-1], "w", encoding="utf-8") as f:
-            f.write(line + "\n")
+                    shutil.rmtree(tmp, ignore_errors=True)   # this run's own temporary folder
     except ImportError as e:
-        take_back()
         sys.stderr.write("readers_run.py: %s cannot run: %s\n" % (a.reader, e))
         return 2
+    line = "%s%s (Python %s)" % (version, ", every cell kept as text" if text else "", platform.python_version())
+    read.append((line + os.linesep).encode("utf-8"))
+    made = []
+
+    def left():
+        if not made:
+            return "this run wrote no file"
+        return "this run left the %d of its 7 files it had written (%s) and removed nothing" % (
+            len(made), ", ".join(os.path.relpath(path, out) for path in made))
+
+    path = out
+    try:
+        for path, data in zip(files, read):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "xb") as f:   # "x": make the file only if nothing is there
+                made.append(path)
+                f.write(data)
+    except FileExistsError:
+        sys.stderr.write("readers_run.py: --out %s: %s was put there after this run began and was not replaced; %s\n"
+                         % (a.out, os.path.relpath(path, out), left()))
+        return 2
+    except OSError as e:
+        sys.stderr.write("readers_run.py: --out %s: could not write %s (%s); %s\n"
+                         % (a.out, os.path.relpath(path, out), e.strerror or e, left()))
+        return 2
     except BaseException:
-        take_back()
+        sys.stderr.write("readers_run.py: --out %s: stopped while writing; %s\n" % (a.out, left()))
         raise
     print("readers_run.py: %s: wrote v1/, v2/ and reader.txt to %s" % (line, out))
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())
