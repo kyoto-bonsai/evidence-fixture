@@ -1,5 +1,5 @@
 """The adapters, as far as they run with Python alone. Run with: python3 -m unittest discover -s tests"""
-import hashlib, io, json, os, shutil, subprocess, sys, tempfile, unittest
+import hashlib, io, json, os, platform, shutil, subprocess, sys, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
@@ -192,9 +192,17 @@ class Adapters(unittest.TestCase):
         self.assertEqual((status, err, seen, found), (0, "", [1, 2, 3, 4, 5, 6], [False]))
         self.assertEqual(len([k for k, v in self.tree(out).items() if v is not None]), 7)
 
+    @staticmethod
+    def left(made, cut=None):
+        """How a run that could not finish ends its sentence: what it leaves in the folder."""
+        if not made and not cut:
+            return "this run wrote no file"
+        return "%s and removed nothing%s" % (
+            "this run left the %d of its 7 files it had finished (%s)" % (len(made), ", ".join(made)) if made else "this run finished none of its 7 files",
+            "; %s is there and may be cut short" % cut if cut else "")
+
     def appeared(self, out, name, made):
-        left = ("this run left the %d of its 7 files it had written (%s) and removed nothing" % (len(made), ", ".join(made))) if made else "this run wrote no file"
-        return "readers_run.py: --out %s: %s was put there after this run began and was not replaced; %s\n" % (out, name, left)
+        return "readers_run.py: --out %s: %s was put there after this run began and was not replaced; %s\n" % (out, name, self.left(made))
 
     def test_two_runs_at_once_in_one_folder(self):
         # While one run is still reading, another finishes a whole export in the same folder.
@@ -215,7 +223,7 @@ class Adapters(unittest.TestCase):
     def test_a_file_that_appears_while_a_run_reads_is_never_replaced(self):
         # Somebody else's file turns up after the first look at the folder. It stays as it is. So do the
         # files this run had made before it met it: the adapter has no step that removes a file.
-        names = [os.path.join(snap, table + ".csv") for snap in ("v1", "v2") for table in ("claims", "evidence", "claim_evidence")] + ["reader.txt"]
+        names = self.NAMES
         for n, name in enumerate(names):
             out = os.path.join(self.tmp, "run%d" % n)
             def plant():
@@ -231,28 +239,102 @@ class Adapters(unittest.TestCase):
                 with open(os.path.join(SNAPSHOTS, made), "rb") as f:
                     self.assertEqual(tree[made], f.read(), made)
 
-    def test_a_run_stopped_while_it_writes_removes_nothing(self):
-        out, real, calls = os.path.join(self.tmp, "new"), os.makedirs, []
-        def makedirs(path, **more):
-            calls.append(path)
-            if calls.count(os.path.join(out, "v2")) == 2:   # asked for v2 a second time: the fifth file, v2/evidence.csv
-                raise KeyboardInterrupt()
-            return real(path, **more)
-        err = io.StringIO()
-        readers_run.READERS["copies"] = self.copies()
-        try:
-            with mock.patch.object(readers_run.os, "makedirs", makedirs), redirect_stderr(err), self.assertRaises(KeyboardInterrupt):
-                readers_run.main(["--reader", "copies", "--out", out])
-        finally:
-            del readers_run.READERS["copies"]
-        made = [os.path.join("v1", "claims.csv"), os.path.join("v1", "evidence.csv"), os.path.join("v1", "claim_evidence.csv"), os.path.join("v2", "claims.csv")]
-        self.assertEqual(sorted(k for k, v in self.tree(out).items() if v is not None), sorted(made))
-        self.assertEqual(err.getvalue(), "readers_run.py: --out %s: stopped while writing; this run left the 4 of its 7 files it had written (%s) and removed nothing\n" % (out, ", ".join(made)))
-        # The next run is told the folder holds an export, and changes nothing.
-        before = self.tree(out)
-        status, _, err = self.run_reader("--reader", "python-csv", "--out", out)
-        self.assertEqual((status, self.tree(out)), (2, before))
-        self.assertIn("already holds an export (%s and 3 more); nothing was changed" % made[0], err)
+    NAMES = [os.path.join(snap, table + ".csv") for snap in ("v1", "v2") for table in ("claims", "evidence", "claim_evidence")] + ["reader.txt"]
+
+    def whole(self, name):
+        """What a finished run of the reader 'copies' leaves in the file NAME."""
+        if name == "reader.txt":
+            return ("copies 0 (Python %s)" % platform.python_version() + os.linesep).encode("utf-8")
+        with open(os.path.join(SNAPSHOTS, name), "rb") as f:
+            return f.read()
+
+    def test_a_run_stopped_at_any_point_while_it_writes_removes_nothing(self):
+        # The run is stopped at each of its seven files in turn, at four moments: before the file is made,
+        # when it is made and still empty, when half of it is written, and when it is finished but not yet counted.
+        class Stopped:
+            def __init__(self, f, half):
+                self.f, self.half = f, half
+            def __enter__(self):
+                return self
+            def write(self, data):
+                self.f.write(data[:len(data) // 2] if self.half else data)
+                if self.half:
+                    self.f.close()
+                    raise KeyboardInterrupt()
+            def __exit__(self, kind, error, trace):
+                self.f.close()
+                if kind is None:
+                    raise KeyboardInterrupt()
+                return False
+        for n, name in enumerate(self.NAMES):
+            for moment in ("before", "empty", "half", "finished"):
+                out, made = os.path.join(self.tmp, "run%d%s" % (n, moment)), []
+                def opens(path, mode="r", *more, **named):
+                    if mode != "xb":
+                        return open(path, mode, *more, **named)
+                    made.append(path)
+                    if len(made) <= n:
+                        return open(path, mode)
+                    if moment == "before":
+                        raise KeyboardInterrupt()
+                    f = open(path, mode)
+                    if moment == "empty":
+                        f.close()
+                        raise KeyboardInterrupt()
+                    return Stopped(f, moment == "half")
+                err = io.StringIO()
+                readers_run.READERS["copies"] = self.copies()
+                try:
+                    with mock.patch.object(readers_run, "open", opens, create=True), redirect_stderr(err), self.assertRaises(KeyboardInterrupt):
+                        readers_run.main(["--reader", "copies", "--out", out])
+                finally:
+                    del readers_run.READERS["copies"]
+                want = {made_before: self.whole(made_before) for made_before in self.NAMES[:n]}
+                if moment != "before":
+                    want[name] = {"empty": b"", "half": self.whole(name)[:len(self.whole(name)) // 2], "finished": self.whole(name)}[moment]
+                tree = self.tree(out)
+                self.assertEqual({k: v for k, v in tree.items() if v is not None}, want, (name, moment))
+                self.assertEqual(err.getvalue(), "readers_run.py: --out %s: stopped while writing %s; %s\n"
+                                 % (out, name, self.left(self.NAMES[:n], None if moment == "before" else name)), (name, moment))
+                # reader.txt is the last file made: no stopped run leaves it whole beside a file that is not.
+                if "reader.txt" in want:
+                    self.assertEqual(sorted(want), sorted(self.NAMES))
+                    self.assertTrue(all(want[k] == self.whole(k) for k in self.NAMES[:6]))
+                # The next run is told the folder holds an export, and changes nothing. A folder the stopped run made no file in is free.
+                status, _, said = self.run_reader("--reader", "python-csv", "--out", out)
+                if want:
+                    self.assertEqual((status, self.tree(out)), (2, tree), (name, moment))
+                    self.assertIn("already holds an export (%s" % sorted(want, key=self.NAMES.index)[0], said)
+                    self.assertIn("nothing was changed", said)
+                else:
+                    self.assertEqual((status, said), (0, ""), (name, moment))
+                    self.assertEqual(sorted(k for k, v in self.tree(out).items() if v is not None), sorted(self.NAMES))
+
+    def test_a_file_that_cannot_be_finished_is_named(self):
+        # The file is made and the write then fails, as on a full disk. The file is this run's and may be cut short, and the sentence says so.
+        class Full:
+            def __init__(self, f):
+                self.f = f
+            def __enter__(self):
+                return self
+            def write(self, data):
+                self.f.write(data[:10])
+                raise OSError(28, "No space left on device")
+            def __exit__(self, kind, error, trace):
+                self.f.close()
+                return False
+        out, made = os.path.join(self.tmp, "new"), []
+        def opens(path, mode="r", *more, **named):
+            if mode != "xb":
+                return open(path, mode, *more, **named)
+            made.append(path)
+            return Full(open(path, mode)) if len(made) == 3 else open(path, mode)
+        with mock.patch.object(readers_run, "open", opens, create=True):
+            got = self.with_reader("copies", self.copies(), "--out", out)
+        self.assertEqual(got, (2, "", "readers_run.py: --out %s: could not write %s (No space left on device); %s\n"
+                               % (out, self.NAMES[2], self.left(self.NAMES[:2], self.NAMES[2]))))
+        self.assertEqual({k: v for k, v in self.tree(out).items() if v is not None},
+                         {self.NAMES[0]: self.whole(self.NAMES[0]), self.NAMES[1]: self.whole(self.NAMES[1]), self.NAMES[2]: self.whole(self.NAMES[2])[:10]})
 
     def test_a_folder_that_cannot_be_written_stops_with_one_sentence(self):
         out = os.path.join(self.tmp, "new")
@@ -262,6 +344,26 @@ class Adapters(unittest.TestCase):
             got = self.with_reader("copies", self.copies(), "--out", out)
         self.assertEqual(got, (2, "", "readers_run.py: --out %s: could not write %s (Permission denied); this run wrote no file\n" % (out, os.path.join("v1", "claims.csv"))))
         self.assertFalse(os.path.lexists(out))
+
+    def test_runs_started_together_in_one_new_folder(self):
+        # Separate processes, started as near to the same moment as the system allows, all given one new folder.
+        # Whatever the timing, one of them makes the export and each of the others stops with status 2 and one sentence.
+        script = os.path.join(ROOT, "adapters", "readers_run.py")
+        alone = os.path.join(self.tmp, "alone")
+        subprocess.run([sys.executable, script, "--reader", "python-csv", "--out", alone], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+        for attempt in range(3):
+            out = os.path.join(self.tmp, "together%d" % attempt)
+            runs = [subprocess.Popen([sys.executable, script, "--reader", "python-csv", "--out", out],
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True) for _ in range(4)]
+            done = [(run.communicate(), run.returncode) for run in runs]
+            self.assertEqual(sorted(status for _, status in done), [0, 2, 2, 2], done)
+            for (said, err), status in done:
+                if status:
+                    self.assertEqual((said, len(err.splitlines())), ("", 1), err)
+                    self.assertIn("readers_run.py: --out %s" % out, err)
+                else:
+                    self.assertEqual(err, "")
+            self.assertEqual(self.tree(out), self.tree(alone))
 
     def test_v1_and_v2_must_be_two_folders(self):
         os.mkdir(os.path.join(self.tmp, "v1"))

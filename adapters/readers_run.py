@@ -10,9 +10,9 @@ and written on its own. Writes DIR/v1, DIR/v2 and DIR/reader.txt (one line: what
 Works on temporary copies of the snapshots. Installs nothing: when a reader's package or program is
 missing it stops with one sentence and status 2. DIR must not already hold an export: when reader.txt
 or one of the six CSV files is there, it stops with one sentence and status 2 and changes nothing.
-It reads all six files before it writes any, and it creates each file only where nothing is. It has
-no step that replaces or removes a file in DIR, so a run that is stopped while it writes leaves the
-files it had written.
+It reads all six files before it writes any, and it makes each file only where nothing is. It has
+no step that replaces or removes a file in DIR. reader.txt is the last file it makes: a run that is
+stopped before it has finished leaves the files it had made, the last of them possibly cut short.
 """
 import argparse, csv, os, platform, shutil, subprocess, sys, tempfile
 from importlib import metadata
@@ -239,31 +239,35 @@ def main(argv=None):
         return 2
     line = "%s%s (Python %s)" % (version, ", every cell kept as text" if text else "", platform.python_version())
     read.append((line + os.linesep).encode("utf-8"))
-    made = []
-
-    def left():
-        if not made:
-            return "this run wrote no file"
-        return "this run left the %d of its 7 files it had written (%s) and removed nothing" % (
-            len(made), ", ".join(os.path.relpath(path, out) for path in made))
-
-    path = out
+    made = []     # the files this run has finished, in the order of FILES
+    mine = None   # the file this run is making
     try:
         for path, data in zip(files, read):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "xb") as f:   # "x": make the file only if nothing is there
-                made.append(path)
+                mine = path
                 f.write(data)
-    except FileExistsError:
-        sys.stderr.write("readers_run.py: --out %s: %s was put there after this run began and was not replaced; %s\n"
-                         % (a.out, os.path.relpath(path, out), left()))
-        return 2
-    except OSError as e:
-        sys.stderr.write("readers_run.py: --out %s: could not write %s (%s); %s\n"
-                         % (a.out, os.path.relpath(path, out), e.strerror or e, left()))
-        return 2
-    except BaseException:
-        sys.stderr.write("readers_run.py: --out %s: stopped while writing; %s\n" % (a.out, left()))
+            made.append(path)
+    except BaseException as e:
+        if len(made) == len(files):   # stopped after the seventh file was finished
+            raise
+        path = files[len(made)]
+        name, there = os.path.relpath(path, out), os.path.lexists(path)
+        theirs = there and mine != path and isinstance(e, OSError)   # a file is there and this run did not make it
+        if made or (there and not theirs):
+            left = "%s and removed nothing%s" % (
+                "this run left the %d of its 7 files it had finished (%s)" % (len(made), ", ".join(os.path.relpath(p, out) for p in made))
+                if made else "this run finished none of its 7 files",
+                "; %s is there and may be cut short" % name if there and not theirs else "")
+        else:
+            left = "this run wrote no file"
+        if theirs:
+            sys.stderr.write("readers_run.py: --out %s: %s was put there after this run began and was not replaced; %s\n" % (a.out, name, left))
+            return 2
+        if isinstance(e, OSError):
+            sys.stderr.write("readers_run.py: --out %s: could not write %s (%s); %s\n" % (a.out, name, e.strerror or e, left))
+            return 2
+        sys.stderr.write("readers_run.py: --out %s: stopped while writing %s; %s\n" % (a.out, name, left))
         raise
     print("readers_run.py: %s: wrote v1/, v2/ and reader.txt to %s" % (line, out))
     return 0
